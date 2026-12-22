@@ -1,6 +1,13 @@
 // Metres in a frame following the rabbit. Positive z is behind it.
 // Only the rabbit can steer freely. Tigers have to brake before turning.
-export const clawLead = 0.16;
+export const chaseRate = 1.1;
+// Warning and attack intervals in real seconds.
+const phases = [
+  { until: 300, max: 1, interval: 1.5, warning: 0.5 },
+  { until: 600, max: 2, interval: 1, warning: 0.4 },
+  { until: 1000, max: 2, interval: 0.7, warning: 0.3 },
+  { until: Infinity, max: 3, interval: 0.4, warning: 0 },
+];
 const gravity = 23;
 const edge = 5.55;
 const between = (min, max) => min + Math.random() * (max - min);
@@ -264,7 +271,10 @@ export function newRun() {
     slow: 0,
     boost: 0,
     smash: 0,
-    closeCall: 0,
+    dodge: 0,
+    nextAttack: 0,
+    slowFactor: 0,
+    protectedUntil: 0,
     catcher: null,
     finishTime: 0,
   };
@@ -306,10 +316,17 @@ function trip(run, t, side, lift, sound) {
   sound("trip");
 }
 
+function applySlow(run, duration, factor) {
+  if (run.time < run.protectedUntil) return;
+  run.protectedUntil = run.time + 0.6 * chaseRate;
+  run.slow = duration;
+  run.slowFactor = factor;
+}
+
 function bounceRabbit(run, o, sound) {
   const b = run.rabbit;
   if (o.type === "pit") {
-    run.slow = 0.83;
+    applySlow(run, 0.83, 0.8);
     run.boost = 0;
     b.pitTime = 0.16;
     b.vy = b.y = 0;
@@ -326,7 +343,8 @@ function bounceRabbit(run, o, sound) {
   }
   b.spin = spring ? 9.2 : between(-6, 4);
   b.twist = direction * (spring ? 4.9 : between(5, 9));
-  run.slow = spring ? 0 : 0.62;
+  if (spring) run.slow = 0;
+  else applySlow(run, 0.62, 0.7);
   run.boost = spring ? 0.85 : 0;
   run.smash = 0.22;
   sound(spring ? "spring" : "bump");
@@ -382,14 +400,24 @@ function sprint(run, t, dt, sound) {
   // The front paws come up before takeoff. Momentum fixes the direction
   // of the dive, even when the target turns or launches into the air.
   if (
+    run.time >= run.nextAttack &&
     run.time > 2.35 &&
     t.z > 1 &&
     t.z < 3.15 + urgency * 0.62 &&
     t.grace <= 0 &&
     Math.abs(t.x - b.x) < 2.68
   ) {
+    const phase = phases.find((p) => run.distance < p.until);
+    const active = run.tigers.filter(
+      (other) => other.state === "reach" || other.state === "dive",
+    );
+    if (active.length >= phase.max) return;
+    run.nextAttack = run.time + phase.interval * chaseRate;
     t.state = "reach";
-    t.timer = t.windup + between(-0.03, 0.04);
+    t.clawLead = phase.warning ? 0.29 : 0.16;
+    t.timer = phase.warning
+      ? (phase.warning + 0.15 * ((t.windup - 0.21) / 0.16)) * chaseRate
+      : t.windup + between(-0.03, 0.04);
     t.vz = -0.55;
     t.vx *= 0.54;
     t.yaw = Math.atan2(t.x - b.x, Math.max(1, t.z));
@@ -406,7 +434,7 @@ function dive(run, t, dt, sound) {
       const duration = between(0.32, 0.44);
       t.state = "dive";
       t.vx = limit(
-        (b.x - t.x + b.vx * t.aim) / duration +
+        (t.targetX - t.x) / duration +
           t.vx * 0.29 +
           between(-0.55, 0.55),
         9.5,
@@ -435,7 +463,10 @@ function dive(run, t, dt, sound) {
     run.side = b.x > 0 ? -1 : 1;
     sound("caught");
   } else if (t.y === 0 && t.vy < 0) {
-    if (Math.abs(t.x - b.x) < 1.6) run.closeCall = 0.22;
+    if (Math.abs(t.x - b.x) < 1.6 && Math.abs(t.z) < 1.6) {
+      run.dodge = 0.8 * chaseRate;
+      sound("dodge");
+    }
     trip(run, t, Math.sign(t.vx) || sign(), between(3.3, 7.8), sound);
     t.vz = -between(3.2, 6.5);
   }
@@ -446,7 +477,8 @@ function tumble(t, dt, sound) {
     if (t.vy > 0) sound("thud");
     else {
       t.state = "skid";
-      t.timer = between(0.23, 0.49);
+      t.timer = between(0.23, 0.49) * (t.obstacleTrip ? 1.2 : 1);
+      t.obstacleTrip = false;
     }
   }
   t.vz += dt * 7.7;
@@ -471,8 +503,11 @@ function slide(t, dt) {
 function moveTiger(run, t, dt, sound) {
   const previous = t.timer;
   t.timer -= dt;
-  if (t.state === "reach" && previous > clawLead && t.timer <= clawLead)
+  if (t.state === "reach" && previous > t.clawLead && t.timer <= t.clawLead) {
+    // Commit to the attack direction when the claws appear.
+    t.targetX = run.rabbit.x + run.rabbit.vx * t.aim;
     sound("claws");
+  }
   t.grace -= dt;
   if (t.state === "stuck") {
     t.z += run.speed * dt;
@@ -506,9 +541,10 @@ function moveTiger(run, t, dt, sound) {
   if (t.state === "tumble" || t.state === "skid") return;
   for (const o of run.objects) {
     if (!touches(o, t, 0.35 * t.size)) continue;
+    t.obstacleTrip = true;
     if (o.type === "pit") {
       t.state = "stuck";
-      t.timer = 0.43;
+      t.timer = 0.43 * 1.2;
       t.vx = t.vy = t.vz = t.y = 0;
       t.z = o.z;
       sound("thud");
@@ -620,7 +656,9 @@ export function stepRun(run, move, dt, sound) {
   run.slow = Math.max(0, run.slow - dt);
   run.boost = Math.max(0, run.boost - dt);
   run.smash = Math.max(0, run.smash - dt);
-  run.speed = run.cruise + run.boost * 4 - run.slow * 6;
+  const bonus = run.dodge > 0 ? run.cruise * 0.15 : 0;
+  run.dodge = Math.max(0, run.dodge - dt);
+  run.speed = run.cruise + bonus + run.boost * 4 - run.slow * 6 * run.slowFactor;
   const travel = run.speed * dt;
   run.distance += travel;
   if (b.pitTime > 0) {

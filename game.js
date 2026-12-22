@@ -1,4 +1,4 @@
-import { clawLead, newRun, stepRun } from "./chase.js?v=13";
+import { chaseRate, newRun, stepRun } from "./chase.js?v=14";
 import * as T from "./assets/three.js?v=2";
 let race = newRun();
 const el = (s) => document.querySelector(s);
@@ -549,7 +549,7 @@ function posePack(dt, photo) {
       : airborne
         ? 1
         : reaching
-          ? Math.min(1, Math.max(0, (clawLead - t.timer) / 0.052))
+          ? Math.min(1, Math.max(0, (t.clawLead - t.timer) / 0.052))
           : 0;
     for (const { joint, claws, s } of a.legs) {
       if (!claws) continue;
@@ -1433,6 +1433,7 @@ function updateProps() {
 
 let lastBoing = 0;
 function playHit(effect) {
+  if (effect === "dodge") kickDust(1.8);
   if (!sound || !audio) return;
   switch (effect) {
     case "snort":
@@ -1449,6 +1450,10 @@ function playHit(effect) {
     case "claws":
       rush(0.105, 0.45, 1800, 8400);
       tone(1700, 3500, 0.056);
+      break;
+    case "dodge":
+      tone(650, 1650, 0.14);
+      rush(0.2, 0.32, 800, 3200);
       break;
     case "gasp":
       rush(0.28, 0.26, 450, 1150);
@@ -1480,10 +1485,8 @@ function playStep(dt) {
     steer ||
     Number(keys.has("ArrowRight") || keys.has("KeyD")) -
       Number(keys.has("ArrowLeft") || keys.has("KeyA"));
-  race.closeCall = Math.max(0, race.closeCall - dt);
-  const step = race.closeCall > 0 ? dt * 0.58 : dt;
   const oldPhase = stridePhase;
-  stepRun(race, move, step, playHit);
+  stepRun(race, move, dt, playHit);
   time = race.time;
   stridePhase = (race.distance / 5.35) % 1;
   if (!race.catcher && race.rabbit.y < 0.04) {
@@ -1597,14 +1600,14 @@ const dirt = new T.InstancedMesh(
 dirt.frustumCulled = false;
 scene.add(dirt);
 const dust = Array.from({ length: dirt.count }, () => ({ age: 1 }));
-function kickDust() {
+function kickDust(strength = 1) {
   const p = bunny.root.position;
   for (const mote of dust) {
     mote.age = 0;
     mote.x = p.x + random(-0.19, 0.19);
     mote.z = mode === "intro" ? -0.65 : 0.65;
-    mote.dx = random(-2.35, 2.35);
-    mote.dy = random(0.9, 3.1);
+    mote.dx = random(-2.35, 2.35) * strength;
+    mote.dy = random(0.9, 3.1) * strength;
   }
 }
 function scatter(dt, travel) {
@@ -1627,7 +1630,6 @@ function scatter(dt, travel) {
   }
   dirt.instanceMatrix.needsUpdate = true;
 }
-const chaseRate = 1.1;
 let last = performance.now();
 function frame(now) {
   const elapsed = Math.max(0, Math.min(0.1, (now - last) / 1000));
