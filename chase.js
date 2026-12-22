@@ -22,18 +22,92 @@ function body(x, z) {
   };
 }
 
-function tiger(i) {
-  const side = i % 2 ? 1 : -1;
+// Signed lane offsets spread the pack. Lead time anticipates the rabbit's
+// next turn, while weave and pulse vary the path and rhythm of each chase.
+const pack = [
+  {
+    size: 1.09,
+    lane: -1.12,
+    pace: 2.45,
+    grip: 18,
+    lead: 0.04,
+    weave: 0.34,
+    pulse: 3.2,
+    windup: 0.26,
+  },
+  {
+    size: 1.03,
+    lane: 1.24,
+    pace: 2.24,
+    grip: 24,
+    lead: 0.21,
+    weave: 0.51,
+    pulse: 4.1,
+    windup: 0.21,
+  },
+  {
+    size: 1.19,
+    lane: -2.15,
+    pace: 2.87,
+    grip: 13,
+    lead: -0.06,
+    weave: 0.47,
+    pulse: 1.9,
+    windup: 0.37,
+  },
+  {
+    size: 1.12,
+    lane: 2.32,
+    pace: 2.68,
+    grip: 17,
+    lead: 0.32,
+    weave: 0.76,
+    pulse: 2.3,
+    windup: 0.32,
+  },
+  {
+    size: 1.05,
+    lane: -1.64,
+    pace: 2.32,
+    grip: 22,
+    lead: 0.15,
+    weave: 1.08,
+    pulse: 3.6,
+    windup: 0.23,
+  },
+  {
+    size: 1.15,
+    lane: 1.75,
+    pace: 2.54,
+    grip: 15,
+    lead: 0.08,
+    weave: 0.88,
+    pulse: 2.7,
+    windup: 0.29,
+  },
+  {
+    size: 1.1,
+    lane: 0,
+    pace: 2.12,
+    grip: 20,
+    lead: 0.26,
+    weave: 0.31,
+    pulse: 4.4,
+    windup: 0.34,
+  },
+];
+
+function tiger(profile, i) {
+  const side = Math.sign(profile.lane) || sign();
   return {
-    ...body(side * (1.22 + (i % 3) * 0.76), 3.8 + i * 0.81),
+    ...body(profile.lane * 1.45, 4.35 + i * 0.65),
+    ...profile,
     side,
-    pace: between(1.15, 2.2),
-    grip: between(9, 18),
-    aim: between(-0.12, 0.34),
+    aim: profile.lead + between(-0.035, 0.035),
     phase: between(0, Math.PI * 2),
     state: "chase",
     timer: 0,
-    grace: between(2.5, 3.85),
+    grace: 2.38 + i * 0.22 + between(0, 0.54),
     yaw: 0,
   };
 }
@@ -60,7 +134,7 @@ export function newRun() {
   ];
   return {
     rabbit: body(0, 0),
-    tigers: Array.from({ length: 6 }, (_, i) => tiger(i)),
+    tigers: pack.map(tiger),
     objects,
     distance: 0,
     time: 0,
@@ -155,31 +229,31 @@ function moveProps(run, travel, dt, sound) {
 function sprint(run, t, dt, sound) {
   const b = run.rabbit;
   const urgency = Math.min(1, run.distance / 475);
-  const sway = Math.sin(run.time * 2.7 + t.phase);
+  const sway = Math.sin(run.time * t.pulse + t.phase);
   const aim =
     b.x +
     limit(b.vx * t.aim, 1.45) +
-    t.side * (t.z > 3 ? 1.18 : 0.91) +
-    sway * 0.64;
+    t.lane * (t.z > 3 ? 1.12 : 0.88) +
+    sway * t.weave;
   const dx = aim - t.x;
-  t.vx = approach(t.vx, limit(dx * 3.5, 7.3), t.grip * dt);
+  t.vx = approach(t.vx, limit(dx * 4, 8.45), t.grip * dt);
   t.yaw = approach(t.yaw, -t.vx * 0.09, dt * 4.2);
-  const catchup = Math.max(0, t.z - 5) * 0.92;
+  const catchup = Math.max(0, t.z - 5) * 1.16;
   const loss = Math.min(1.95, Math.abs(dx) * 0.48 + t.vx * t.vx * 0.015);
   const speed = t.pace + urgency * 2.3 + catchup + sway * 0.81 - loss;
-  t.vz = approach(t.vz, Math.max(-8, -speed) + run.speed - run.cruise, dt * 11);
+  t.vz = approach(t.vz, Math.max(-8, -speed) + run.speed - run.cruise, dt * 14);
 
   // The front paws come up before takeoff. Momentum fixes the direction
   // of the dive, even when the target turns or launches into the air.
   if (
     run.time > 2.35 &&
     t.z > 1 &&
-    t.z < 2.95 + urgency * 0.62 &&
+    t.z < 3.15 + urgency * 0.62 &&
     t.grace <= 0 &&
     Math.abs(t.x - b.x) < 2.68
   ) {
     t.state = "reach";
-    t.timer = between(0.24, 0.52);
+    t.timer = t.windup + between(-0.03, 0.04);
     t.vz = -0.55;
     t.vx *= 0.54;
     t.yaw = Math.atan2(t.x - b.x, Math.max(1, t.z));
@@ -193,13 +267,13 @@ function dive(run, t, dt, sound) {
   const b = run.rabbit;
   if (t.state === "reach") {
     if (t.timer <= 0) {
-      const duration = between(0.37, 0.55);
+      const duration = between(0.32, 0.44);
       t.state = "dive";
       t.vx = limit(
         (b.x - t.x + b.vx * t.aim) / duration +
           t.vx * 0.29 +
           between(-0.55, 0.55),
-        8.4,
+        9.5,
       );
       t.vz = -(t.z + 0.21) / duration;
       t.vy = between(3.5, 5);
@@ -213,7 +287,7 @@ function dive(run, t, dt, sound) {
   if (
     t.z < 0.88 &&
     t.z > -0.42 &&
-    Math.abs(t.x - b.x) < 0.67 &&
+    Math.abs(t.x - b.x) < 0.17 + 0.54 * t.size &&
     b.y < t.y + 0.76
   ) {
     run.catcher = t;
@@ -285,7 +359,7 @@ function moveTiger(run, t, dt, sound) {
   }
   if (t.state === "tumble" || t.state === "skid") return;
   for (const o of run.objects) {
-    if (!touches(o, t, 0.32)) continue;
+    if (!touches(o, t, 0.35 * t.size)) continue;
     const spring = o.type === "cap";
     // Logs throw runners to the flanks, away from the rabbit's line.
     const side =
@@ -302,14 +376,19 @@ function moveTiger(run, t, dt, sound) {
 function collide(run, a, b, sound) {
   const dx = b.x - a.x,
     dz = b.z - a.z;
-  if (Math.abs(dx) > 1.04 || Math.abs(dz) > 1.04 || Math.abs(a.y - b.y) > 0.95)
+  const spacing = 0.56 * (a.size + b.size);
+  if (
+    Math.abs(dx) > spacing ||
+    Math.abs(dz) > spacing ||
+    Math.abs(a.y - b.y) > 0.95
+  )
     return;
   const distance = Math.hypot(dx, dz);
-  if (distance >= 1.04 || distance === 0) return;
+  if (distance >= spacing || distance === 0) return;
   const nx = dx / distance,
     nz = dz / distance;
   const closing = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
-  const push = (1.04 - distance) * 0.5;
+  const push = (spacing - distance) * 0.5;
   a.x -= nx * push;
   a.z -= nz * push;
   b.x += nx * push;

@@ -1,4 +1,4 @@
-import { newRun, stepRun } from "./chase.js?v=6";
+import { newRun, stepRun } from "./chase.js?v=7";
 import * as T from "./assets/three.js?v=2";
 let race = newRun();
 const el = (s) => document.querySelector(s);
@@ -434,9 +434,9 @@ function gallop(a, phase, stand, reach, flop) {
 
 const bunny = puppet(rabbit());
 bunny.root.scale.setScalar(0.78);
-const pack = Array.from({ length: race.tigers.length }, (_, i) => {
+const pack = race.tigers.map(({ size }) => {
   const a = puppet(tiger());
-  a.root.scale.setScalar([0.91, 0.85, 1, 0.94, 0.87, 0.96][i]);
+  a.root.scale.setScalar(size);
   return a;
 });
 
@@ -466,7 +466,8 @@ function posePack(dt, photo) {
     if (!a.root.visible) return;
     placeActor(a, t, t.yaw);
     const phase =
-      race.time * (flailing ? 18 : reaching ? 21 : 13 + i * 0.39) + t.phase;
+      race.time * (flailing ? 18 : reaching ? 21 : 12 + t.pulse * 1.4) +
+      t.phase;
     if (t === race.catcher && photo > 0) {
       gallop(a, 0, photo, 0, 1 - photo);
       a.head.rotation.x = 1.18 * photo;
@@ -882,11 +883,7 @@ bunny.root.rotation.y = 0.43;
 camera.rotation.order = "YXZ";
 camera.rotation.x = -0.42;
 pack.forEach((a, i) => {
-  a.root.position.set(
-    [-1.19, 1.16, -2.64, 2.64, -0.5, 0.83][i],
-    0,
-    [-2.19, -2.54, -3.77, -4.4, -6, -7.4][i],
-  );
+  a.root.position.set(race.tigers[i].lane * 1.17, 0, -2.45 - i * 0.96);
   a.root.rotation.y = -a.root.position.x * 0.18;
 });
 obstacles.forEach((o) => (o.root.visible = false));
@@ -1248,7 +1245,7 @@ function frame(now) {
       bound(bunny, stridePhase, 0);
       pack.forEach((a, i) => {
         a.root.position.y = 0;
-        const phase = time * 11 + i * 2.5;
+        const phase = time * (9 + race.tigers[i].pulse) + i * 2.5;
         const trip = (time + 1.76 * i) % 5;
         const flight = i % 2 === 0 && trip > 3.94 ? (trip - 3.94) / 1.06 : 0;
         const stumble = 4 * flight * (1 - flight);
