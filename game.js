@@ -593,19 +593,12 @@ function elevation(d) {
 function gradeAt(d) {
   return Math.atan((elevation(d + 0.1) - elevation(d - 0.1)) * 5);
 }
-// Bend the slope and anything standing on it by the same amount.
-function bend(d) {
-  return (
-    3.6 * Math.sin((tau * d) / period) + 1.45 * Math.sin((3 * tau * d) / period)
-  );
-}
 function terrainY(z, travel) {
   return z * grade + swell(travel - z) - swell(travel);
 }
 function onGround(root, travel) {
   if (!root.visible) return;
   const z = root.position.z;
-  root.position.x += bend(travel - z) - bend(travel);
   root.position.y += terrainY(z, travel);
   root.rotation.x = gradeAt(travel - z);
 }
@@ -834,14 +827,6 @@ function ridge(index) {
   strip.add(floor);
   bake(face);
   face.children[0].castShadow = false;
-  strip.traverse((mesh) => {
-    if (!mesh.isMesh) return;
-    const geo = mesh.geometry,
-      vertices = geo.attributes.position;
-    for (let i = 0; i < vertices.count; i++)
-      vertices.setX(i, vertices.getX(i) + bend(start - vertices.getZ(i)));
-    geo.computeBoundingSphere();
-  });
   return strip;
 }
 const strips = Array.from({ length: count }, (_, i) => ridge(i));
@@ -849,7 +834,7 @@ function descend(travel) {
   strips.forEach((strip, i) => {
     const offset = travel - i * span;
     const z = offset - period * Math.ceil((offset - 40) / period);
-    strip.position.set(-bend(travel), terrainY(z, travel), z);
+    strip.position.set(0, terrainY(z, travel), z);
   });
 }
 // Uneven stone ribs with a broken snow line on the far summits.
