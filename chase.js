@@ -323,14 +323,13 @@ function applySlow(run, duration, factor) {
   run.slowFactor = factor;
 }
 
-function bounceRabbit(run, o, sound) {
+function bounceRabbit(run, o) {
   const b = run.rabbit;
   if (o.type === "pit") {
     applySlow(run, 0.83, 0.8);
     run.boost = 0;
     b.pitTime = 0.16;
     b.vy = b.y = 0;
-    sound("bump");
     return;
   }
   const spring = o.type === "cap";
@@ -347,7 +346,6 @@ function bounceRabbit(run, o, sound) {
   else applySlow(run, 0.62, 0.7);
   run.boost = spring ? 0.85 : 0;
   run.smash = 0.22;
-  sound(spring ? "spring" : "bump");
 }
 
 function touches(o, b, radius) {
@@ -372,7 +370,8 @@ function moveProps(run, travel, dt, sound) {
     if (!o.hit && touches(o, run.rabbit, 0.17)) {
       o.hit = true;
       o.squash = 0.4;
-      bounceRabbit(run, o, sound);
+      bounceRabbit(run, o);
+      sound("impact", o.type);
     }
   }
 }

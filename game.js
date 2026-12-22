@@ -1,4 +1,4 @@
-import { chaseRate, newRun, stepRun } from "./chase.js?v=15";
+import { chaseRate, newRun, stepRun } from "./chase.js?v=17";
 import * as T from "./assets/three.js?v=2";
 let race = newRun();
 const el = (s) => document.querySelector(s);
@@ -1160,17 +1160,17 @@ try {
   best = Number(localStorage.bunnyBest) || 0;
 } catch {}
 el("#best").textContent = best + " m";
-function tone(hz, end, duration = 0.23) {
+function tone(hz, end, duration = 0.23, delay = 0) {
   if (!audio || !sound) return;
   const osc = audio.createOscillator(),
     volume = audio.createGain(),
-    t = audio.currentTime;
+    t = audio.currentTime + delay;
   osc.frequency.setValueAtTime(hz, t);
   osc.frequency.exponentialRampToValueAtTime(end, t + duration);
   volume.gain.setValueAtTime(0.1, t);
   volume.gain.exponentialRampToValueAtTime(0.0001, t + duration + 0.07);
   osc.connect(volume).connect(audio.destination);
-  osc.start();
+  osc.start(t);
   osc.stop(t + duration + 0.08);
 }
 function resize() {
@@ -1502,8 +1502,59 @@ function mushroomBounce() {
   pop.stop(t + 0.34);
 }
 
+// Keep contact sounds distinct from the warnings before a hazard lands.
+function rabbitImpact(type) {
+  switch (type) {
+    case "log":
+      drum(0.32);
+      tone(480, 310, 0.075);
+      tone(335, 240, 0.1, 0.078);
+      break;
+    case "stone":
+      drum(0.28);
+      rush(0.065, 0.36, 4100, 1200);
+      tone(1160, 980, 0.15);
+      break;
+    case "pine":
+      tone(245, 125, 0.12);
+      rush(0.29, 0.42, 4900, 850);
+      break;
+    case "cap":
+      mushroomBounce();
+      break;
+    case "pit":
+      tone(810, 90, 0.22);
+      rush(0.19, 0.31, 1300, 160);
+      break;
+    case "roller":
+      drum(0.29);
+      tone(315, 198, 0.12);
+      tone(280, 156, 0.12, 0.065);
+      tone(225, 103, 0.16, 0.135);
+      break;
+    case "boar":
+      drum(0.36);
+      rush(0.18, 0.45, 610, 270);
+      tone(420, 1060, 0.095);
+      tone(980, 230, 0.21, 0.085);
+      break;
+    case "tree":
+      rush(0.16, 0.51, 3300, 360);
+      tone(690, 185, 0.09);
+      tone(412, 95, 0.22, 0.053);
+      drum(0.44);
+      break;
+    case "fall":
+      drum(0.52);
+      rush(0.32, 0.59, 890, 120);
+      tone(1580, 820, 0.08, 0.08);
+      tone(1140, 670, 0.1, 0.155);
+      break;
+  }
+}
+
 let lastBoing = 0;
-function playHit(effect) {
+function playHit(effect, obstacle) {
   if (effect === "caught") syncMusic();
   if (effect === "dodge") kickDust(1.8);
   if (!sound || !audio) return;
@@ -1538,8 +1589,8 @@ function playHit(effect) {
       drum(0.62);
       tone(180, 73, 0.28);
       break;
-    case "spring":
-      mushroomBounce();
+    case "impact":
+      rabbitImpact(obstacle);
       break;
     case "tigerSpring":
       tone(148, 410, 0.18);
