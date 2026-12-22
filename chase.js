@@ -561,7 +561,7 @@ function moveTiger(run, t, dt, sound) {
       o.type === "log" ? Math.sign(t.x - run.rabbit.x) : Math.sign(t.x - o.x);
     trip(run, t, side || t.side, spring ? 14.3 : between(7.1, 11.4), sound);
     o.squash = 0.4;
-    if (spring) sound("spring");
+    if (spring) sound("tigerSpring");
     break;
   }
 }

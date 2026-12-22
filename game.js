@@ -1,4 +1,4 @@
-import { chaseRate, newRun, stepRun } from "./chase.js?v=14";
+import { chaseRate, newRun, stepRun } from "./chase.js?v=15";
 import * as T from "./assets/three.js?v=2";
 let race = newRun();
 const el = (s) => document.querySelector(s);
@@ -1373,6 +1373,7 @@ const landscapeView = { height: 17.7, distance: 10.7, pitch: -0.99 };
 function resetChase() {
   jaw.removeFromParent();
   race = newRun();
+  turnDirection = 0;
   for (const mote of dust) mote.age = 1;
   for (const a of pack) {
     a.tongue.visible = true;
@@ -1431,6 +1432,34 @@ function updateProps() {
   });
 }
 
+// A small dead zone keeps tiny thumb movements from retriggering the swish.
+let turnDirection = 0;
+function playTurn(move) {
+  if (Math.abs(move) < 0.06) turnDirection = 0;
+  if (Math.abs(move) < 0.18 || Math.sign(move) === turnDirection) return;
+  turnDirection = Math.sign(move);
+  rush(0.105, 0.23, 950, turnDirection > 0 ? 4800 : 3900);
+}
+
+function mushroomBounce() {
+  const t = audio.currentTime;
+  const pop = audio.createOscillator();
+  const envelope = audio.createGain();
+  // Compress, spring up, then wobble back down.
+  pop.frequency.setValueAtTime(325, t);
+  pop.frequency.exponentialRampToValueAtTime(165, t + 0.035);
+  pop.frequency.exponentialRampToValueAtTime(880, t + 0.12);
+  pop.frequency.exponentialRampToValueAtTime(570, t + 0.19);
+  pop.frequency.exponentialRampToValueAtTime(740, t + 0.28);
+  envelope.gain.setValueAtTime(0, t);
+  envelope.gain.linearRampToValueAtTime(0.14, t + 0.007);
+  envelope.gain.linearRampToValueAtTime(0.09, t + 0.12);
+  envelope.gain.exponentialRampToValueAtTime(0.0001, t + 0.33);
+  pop.connect(envelope).connect(audio.destination);
+  pop.start(t);
+  pop.stop(t + 0.34);
+}
+
 let lastBoing = 0;
 function playHit(effect) {
   if (effect === "dodge") kickDust(1.8);
@@ -1467,7 +1496,10 @@ function playHit(effect) {
       tone(180, 73, 0.28);
       break;
     case "spring":
-      tone(126, 1420, 0.47);
+      mushroomBounce();
+      break;
+    case "tigerSpring":
+      tone(148, 410, 0.18);
       break;
     case "thud":
       drum(0.12);
@@ -1485,6 +1517,7 @@ function playStep(dt) {
     steer ||
     Number(keys.has("ArrowRight") || keys.has("KeyD")) -
       Number(keys.has("ArrowLeft") || keys.has("KeyA"));
+  if (!race.catcher) playTurn(move);
   const oldPhase = stridePhase;
   stepRun(race, move, dt, playHit);
   time = race.time;
