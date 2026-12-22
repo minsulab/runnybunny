@@ -1195,6 +1195,44 @@ pack.forEach((a, i) => {
 });
 obstacles.forEach((o) => (o.root.visible = false));
 
+// One seamless four-bar loop at 150 BPM. The audio clock keeps the beat
+// independent of rendering speed, including on slower phones.
+let musicBuffer, musicSource, musicGain;
+let musicOffset = 0;
+fetch(new URL("./assets/hop.wav", import.meta.url))
+  .then((response) => response.arrayBuffer())
+  .then(async (data) => {
+    if (!window.AudioContext) return;
+    const decoder = new OfflineAudioContext(1, 1, 32000);
+    musicBuffer = await decoder.decodeAudioData(data);
+    syncMusic();
+  })
+  .catch((error) => console.warn("Music unavailable", error));
+
+function syncMusic() {
+  if (!audio || !musicBuffer) return;
+  const now = audio.currentTime;
+  if (!sound || mode !== "running" || race.catcher) {
+    if (!musicSource) return;
+    musicOffset = (now - musicSource.startedAt) % musicBuffer.duration;
+    musicGain.gain.cancelScheduledValues(now);
+    musicGain.gain.setTargetAtTime(0, now, 0.008);
+    musicSource.stop(now + 0.05);
+    musicSource = null;
+    return;
+  }
+  if (musicSource) return;
+  musicSource = audio.createBufferSource();
+  musicSource.buffer = musicBuffer;
+  musicSource.loop = true;
+  musicGain = audio.createGain();
+  musicGain.gain.setValueAtTime(0, now);
+  musicGain.gain.linearRampToValueAtTime(0.21, now + 0.04);
+  musicSource.connect(musicGain).connect(audio.destination);
+  musicSource.startedAt = now - musicOffset;
+  musicSource.start(now, musicOffset);
+}
+
 function play() {
   if (!audio && window.AudioContext) audio = new AudioContext();
   audio?.resume();
@@ -1202,8 +1240,10 @@ function play() {
     time = stridePhase = 0;
     score.textContent = "0 m";
     resetChase();
+    musicOffset = 0;
   }
   mode = "running";
+  syncMusic();
   resize();
 
   el("main").hidden = true;
@@ -1218,6 +1258,7 @@ function release() {
 }
 function stop(caught) {
   mode = caught ? "over" : "paused";
+  syncMusic();
   release();
 
   keys.clear();
@@ -1243,6 +1284,7 @@ start.onclick = play;
 pause.onclick = () => stop(false);
 el("#sound").onclick = () => {
   sound = !sound;
+  syncMusic();
   el("#sound").setAttribute("aria-pressed", sound);
   el("#waves").setAttribute(
     "d",
@@ -1462,6 +1504,7 @@ function mushroomBounce() {
 
 let lastBoing = 0;
 function playHit(effect) {
+  if (effect === "caught") syncMusic();
   if (effect === "dodge") kickDust(1.8);
   if (!sound || !audio) return;
   switch (effect) {
