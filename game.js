@@ -1,4 +1,4 @@
-import { newRun, stepRun } from "./chase.js?v=3";
+import { newRun, stepRun } from "./chase.js?v=6";
 import * as T from "./assets/three.js?v=2";
 let race = newRun();
 const el = (s) => document.querySelector(s);
@@ -9,7 +9,7 @@ const renderer = new T.WebGLRenderer({
 });
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(48, 1, 0.08, 110);
-scene.fog = new T.Fog(0xd4edec, 10, 69);
+scene.fog = new T.Fog(0xc2e4fa, 19, 94);
 scene.add(new T.HemisphereLight(0xf2f8ff, 0xffdfb5, 1.74));
 const sun = new T.DirectionalLight(0xffe7bc, 2.92);
 sun.position.set(9, 15, -7);
@@ -33,7 +33,6 @@ fill.position.set(-4, 6, 5);
 scene.add(fill);
 const ball = new T.SphereGeometry(1, 12, 9),
   rock = new T.DodecahedronGeometry(1),
-  box = new T.BoxGeometry(),
   cone = new T.ConeGeometry(1, 1, 8),
   tube = new T.CylinderGeometry(1, 1, 1, 12);
 const materials = new Map();
@@ -78,7 +77,6 @@ function bake(g) {
 }
 const cream = 0xfff8e8,
   ink = 0x24171b,
-  red = 0xe72f1f,
   amber = 0xef701c;
 const tau = Math.PI * 2;
 const random = (a, b) => a + Math.random() * (b - a);
@@ -105,8 +103,7 @@ function rabbit() {
     back = group(root),
     head = group(back, 0, 0.235, 0.485);
   const ears = [],
-    limbs = [],
-    ribbon = [];
+    limbs = [];
   const contact = shadow(root, 0.345, 0.64);
   part(back, ball, cream, 0, 0, 0, 0.285, 0.275, 0.575);
   part(back, ball, 0xfff5db, 0, 0.048, -0.29, 0.325, 0.345, 0.39);
@@ -114,32 +111,14 @@ function rabbit() {
   part(head, ball, cream, 0, 0, 0, 0.355, 0.346, 0.355);
   part(head, ball, 0xffffff, 0, -0.085, 0.212, 0.252, 0.205, 0.205);
   part(head, ball, 0xc65455, 0, -0.054, 0.414, 0.047, 0.032, 0.026);
-  part(back, tube, red, 0, 0.137, 0.327, 0.314, 0.155, 0.288).rotation.x = 0.84;
-  part(back, ball, red, 0.27, 0.215, 0.27, 0.107, 0.105, 0.12);
-  let knot = group(back, 0.28, 0.22, 0.27);
-  for (let i = 0; i < 6; i++) {
-    const link = group(knot, 0, 0, i ? -0.19 : 0);
-    part(
-      link,
-      box,
-      i === 4 ? 0xffb130 : red,
-      0,
-      0,
-      -0.096,
-      0.112 + i * 0.009,
-      0.032,
-      0.213,
-    );
-    ribbon.push(bake(link));
-    knot = link;
-  }
   for (const side of [-1, 1]) {
     part(head, ball, 0xffffff, side * 0.084, -0.115, 0.35, 0.098, 0.081, 0.062);
-    part(head, ball, ink, side * 0.207, 0.007, 0.278, 0.05, 0.069, 0.045);
-    part(head, ball, 0xffffff, side * 0.215, 0.032, 0.314, 0.017, 0.017, 0.011);
-    const base = group(head, side * 0.128, 0.217, -0.068);
-    part(base, ball, cream, 0, 0.227, 0, 0.105, 0.337, 0.067);
-    part(base, ball, 0xf59382, 0, 0.25, 0.033, 0.07, 0.257, 0.042);
+    part(head, ball, ink, side * 0.207, 0.007, 0.278, 0.06, 0.081, 0.054);
+    part(head, ball, 0xffffff, side * 0.215, 0.032, 0.324, 0.017, 0.017, 0.011);
+    const base = group(head, side * 0.15, 0.205, -0.06);
+    part(base, ball, cream, 0, 0.391, 0, 0.156, 0.512, 0.099);
+    part(base, ball, 0xff879c, 0, 0.422, 0.051, 0.105, 0.397, 0.063);
+    part(head, ball, 0xffadb0, side * 0.255, -0.074, 0.23, 0.068, 0.037, 0.041);
     ears.push(bake(base));
     for (const rear of [false, true]) {
       const upper = group(root),
@@ -181,7 +160,7 @@ function rabbit() {
   }
   bake(head);
   bake(back);
-  return { root, back, head, ears, ribbon, limbs, contact };
+  return { root, back, head, ears, limbs, contact };
 }
 // A bound starts with hind-foot push-off. Positions are in the rabbit's
 // sagittal plane, with +Z toward the nose. The forefeet land first.
@@ -250,14 +229,9 @@ function bound(b, phase, turn, spread = 0) {
         : 0;
   }
   b.ears.forEach((ear, i) => {
-    ear.rotation.x = -0.61 + 0.29 * Math.cos(angle + 0.35 + i * 0.45);
+    ear.rotation.x = -0.73 + 0.39 * Math.cos(angle + 0.35 + i * 0.64);
     ear.rotation.z =
-      (i ? -1 : 1) * (0.185 + 0.09 * Math.sin(angle + i)) + turn * 0.25;
-  });
-  b.ribbon.forEach((link, i) => {
-    link.rotation.x = (i === 0 ? 0.4 : 0) + 0.22 * Math.sin(angle - i * 1.1);
-    link.rotation.y =
-      (i === 0 ? -0.42 : 0) + turn * 0.14 + 0.065 * Math.cos(angle - i * 0.7);
+      (i ? -1 : 1) * (0.39 + 0.15 * Math.sin(angle + i)) + turn * 0.25;
   });
 }
 function tiger() {
@@ -399,7 +373,15 @@ function puppet(animal) {
 function placeActor(actor, state, yaw) {
   actor.root.position.set(state.x, 0, state.z);
   actor.root.rotation.y = Math.PI + yaw;
-  actor.pivot.position.y = 0.68 + state.y;
+  // Lift straight up in world space even while the feet follow a slope.
+  const incline = gradeAt(race.distance - state.z);
+  const lift = state.y / actor.root.scale.y;
+  const offset = lift * Math.sin(incline);
+  actor.pivot.position.set(
+    offset * Math.sin(actor.root.rotation.y),
+    0.68 + lift * Math.cos(incline),
+    -offset * Math.cos(actor.root.rotation.y),
+  );
   actor.pivot.rotation.set(state.pitch, 0, state.roll);
   actor.contact.material.opacity = 0.22 / (1 + state.y * 3);
 }
@@ -451,6 +433,7 @@ function gallop(a, phase, stand, reach, flop) {
 }
 
 const bunny = puppet(rabbit());
+bunny.root.scale.setScalar(0.78);
 const pack = Array.from({ length: race.tigers.length }, (_, i) => {
   const a = puppet(tiger());
   a.root.scale.setScalar([0.91, 0.85, 1, 0.94, 0.87, 0.96][i]);
@@ -479,7 +462,7 @@ function posePack(dt, photo) {
     a.root.visible =
       mode === "over"
         ? t === race.catcher || t.z < 0
-        : t.z < camera.position.z - 1.15;
+        : !race.catcher || t.z < camera.position.z - 1.15;
     if (!a.root.visible) return;
     placeActor(a, t, t.yaw);
     const phase =
@@ -504,203 +487,269 @@ function posePack(dt, photo) {
   });
 }
 
-// Paint a tile of packed soil, grass, gravel and leaf litter once on load.
-function trail() {
-  const tile = document.createElement("canvas");
-  tile.width = tile.height = 1024;
-  const ctx = tile.getContext("2d");
-  const gradient = ctx.createLinearGradient(0, 0, 1024, 0);
-  for (const [at, color] of [
-    [0, "#618739"],
-    [0.21, "#96bc3c"],
-    [0.34, "#b3c854"],
-    [0.5, "#c1c854"],
-    [0.66, "#b3c854"],
-    [0.79, "#96bc3c"],
-    [1, "#618739"],
-  ])
-    gradient.addColorStop(at, color);
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, 1024, 1024);
-  for (let i = 0; i < 28500; i++) {
-    const x = random(0, 1024),
-      y = random(0, 1024);
-    const rim = Math.abs(512 - x) > random(116, 218);
-    const size = Math.random() ** 5 * (rim ? 15 : 6) + 0.6;
-    ctx.globalAlpha = random(0.06, 0.36);
-    ctx.fillStyle =
-      i % 2 ? (rim ? "#d6c737" : "#ebee98") : rim ? "#194121" : "#569222";
-    ctx.fillRect(x, y, size, size * random(0.31, 1.8));
-  }
-  const map = new T.CanvasTexture(tile);
-  map.colorSpace = T.SRGBColorSpace;
-  map.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-  const ground = new T.Mesh(
-    new T.PlaneGeometry(24, 24),
-    new T.MeshLambertMaterial({ map }),
+// The same periodic profile drives the rock surface, feet and obstacles.
+// Each section is built once and wraps by a whole mountain length.
+const span = 24,
+  count = 5,
+  period = span * count,
+  grade = 0.44;
+function swell(d) {
+  return (
+    0.94 * Math.cos((tau * d * 3) / period) +
+    0.23 * Math.cos((tau * d * 7) / period)
   );
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.z = -12;
-  ground.receiveShadow = true;
-  return ground;
 }
-const ground = new T.Mesh(
-  new T.PlaneGeometry(150, 125),
-  new T.MeshLambertMaterial({ color: 0x62873a }),
-);
-ground.rotation.x = -Math.PI / 2;
-ground.position.set(0, -0.035, -26);
-scene.add(ground);
-const hills = group(scene);
-for (let i = -10; i <= 10; i++) {
-  const h = random(8, 17) + Math.abs(i) * 1.32;
-  part(
-    hills,
-    rock,
-    0x527d75,
-    i * 6,
-    -6,
-    -random(58, 67),
-    12,
-    h,
-    11,
-  ).rotation.z = random(-0.55, 0.55);
-  part(
-    hills,
-    rock,
-    0x5b9159,
-    i * 6,
-    -7,
-    -random(43, 53),
-    9,
-    h * 0.76,
-    7,
-  ).rotation.z = random(-0.47, 0.47);
-  if (i % 3 === 0 && i !== 0) {
-    const y = random(8, 16);
-    for (let j = -1; j <= 1; j++)
-      part(
-        hills,
-        ball,
-        0xfffffa,
-        i * 6 + j * 3,
-        y,
-        -46,
-        4,
-        j === 0 ? 2.12 : 1.2,
-        3,
-      );
+function elevation(d) {
+  return -grade * d + swell(d);
+}
+function gradeAt(d) {
+  return Math.atan((elevation(d + 0.1) - elevation(d - 0.1)) * 5);
+}
+function terrainY(z, travel) {
+  return z * grade + swell(travel - z) - swell(travel);
+}
+function onGround(root, travel) {
+  if (!root.visible) return;
+  const z = root.position.z;
+  root.position.y += terrainY(z, travel);
+  root.rotation.x = gradeAt(travel - z);
+}
+
+// Angular bands of granite, scree and patches of alpine turf.
+const stoneColors = [0x686072, 0x504e63, 0x796b73, 0x8e7980, 0x585568];
+function pine(g, x, y, z, h) {
+  part(g, tube, 0x473540, x, y + h * 0.22, z, 0.09, h * 0.54, 0.09);
+  const tones =
+    Math.random() < 0.5
+      ? [0x153d46, 0x246054, 0x398563]
+      : [0x173747, 0x205358, 0x347271];
+  for (let j = 0; j < 3; j++) {
+    const w = h * (0.235 - j * 0.046);
+    part(g, cone, tones[j], x, y + h * (0.42 + 0.19 * j), z, w, h * 0.52, w);
   }
 }
-bake(hills);
-function meadow() {
+
+function ridge(index) {
+  const start = index * span;
   const strip = group(scene);
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 6; i++) {
-      const z = -i * 4,
-        x = side * 6.7;
-      part(strip, box, 0x844622, x, 0.69, z, 0.18, 1.38, 0.18).rotation.z =
-        random(-0.13, 0.13);
-      for (const y of [0.41, 1.02]) {
-        part(strip, box, 0xa26538, x, y, z - 2, 0.12, 0.149, 4.21).rotation.x =
-          random(-0.059, 0.059);
-      }
-    }
-    for (let i = 0; i < 13; i++) {
-      const z = random(-24, 0),
-        x = side * random(9.7, 25);
-      const height = random(3, 10);
-      const color = [0xe88a17, 0xffc333, 0x92c141, 0x569735, 0xf6612b][i % 5];
-      part(
-        strip,
-        tube,
-        0x562d2c,
-        x,
-        height * 0.32,
-        z,
-        0.26,
-        height * 0.65,
-        0.26,
+  const face = group(strip);
+  // Rows span the whole playable ridge, then fall sharply into the ravine.
+  const xs = [
+    -18, -10, -7.6, -6.35, -5, -3, -1, 1, 3, 5, 6.35, 7.6, 10, 18,
+  ].reverse();
+  const geo = new T.PlaneGeometry(1, 1, xs.length - 1, 32);
+  const pos = geo.attributes.position;
+  const colors = [];
+  for (let row = 0; row <= 32; row++) {
+    const d = (span * row) / 32;
+    const s = start + d;
+    const base = elevation(s) - elevation(start);
+    for (let col = 0; col < xs.length; col++) {
+      const x = xs[col],
+        r = Math.abs(x);
+      const edge =
+        Math.sin(((tau * s) / period) * 5 + x) +
+        0.5 * Math.cos(((tau * s) / period) * 9 + x);
+      const drop =
+        r > 15
+          ? -32
+          : r > 9
+            ? -10 + edge * 3
+            : r > 7
+              ? -0.8 + edge * 0.62
+              : r > 6
+                ? 0.06 + edge * 0.14
+                : 0;
+      const px = x + edge * (r > 6 ? 0.36 : 0.32);
+      pos.setXYZ(row * xs.length + col, px, base + drop, -d);
+      const rim = r + 0.85 * edge;
+      const color = new T.Color(
+        r > 7 ? 0x544f65 : rim > 6 ? 0x738446 : rim > 4 ? 0x90804f : 0xad7857,
       );
-      for (let j = -1; j <= 1; j++) {
+      color.multiplyScalar(1 + 0.095 * edge + random(-0.085, 0.085));
+      colors.push(color.r, color.g, color.b);
+    }
+  }
+  geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  const floor = new T.Mesh(geo, paint);
+  floor.receiveShadow = true;
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 12; i++) {
+      const d = i * 2 + random(0, 1.5),
+        z = -d,
+        y = elevation(start + d) - elevation(start);
+      const wall = Math.sin(((start + d) * tau * 2) / period) * side;
+      const h = wall > 0.12 ? random(2, 5) + wall * 6 : random(0.25, 1.3);
+      const w = random(1.2, 3);
+      const x = side * (6.95 + w);
+      const crag = part(
+        strip,
+        rock,
+        stoneColors[i % 5],
+        x,
+        y - 3,
+        z,
+        w,
+        h + 3,
+        random(2.2, 4),
+      );
+      crag.rotation.y = random(-0.25, 0.25);
+      crag.rotation.z = side * 0.075;
+      if (h > 4) {
         part(
           strip,
           rock,
-          color,
-          x + j * 1.35,
-          height * 0.84 - Math.abs(j),
-          z + random(-1, 1),
-          1.86,
-          height * 0.39,
-          1.82,
-        );
+          0xb5998b,
+          x + side * 0.75,
+          y + h * 0.57,
+          z,
+          w * 0.66,
+          h * 0.48,
+          2.1,
+        ).rotation.z = side * 0.13;
+      } else {
+        part(strip, rock, 0x525269, side * 10, y - 14, z, 3, 14, 3);
+        if (i % 2 === 0)
+          pine(strip, side * random(7.6, 8.7), y - 0.5, z, random(3, 6));
       }
-      part(strip, rock, 0x6b9228, x, 0.2, z, 2.2, 1.62, 2.5);
+      if (i % 3 === 0) {
+        const foot = side * random(12, 15);
+        part(strip, rock, 0x455165, foot, y - 19, z, 4, 13, 4);
+        pine(strip, foot, y - 7.8, z, random(6, 12));
+      }
+      for (let j = 0; j < 6; j++) {
+        const radius = random(0.12, 0.59);
+        part(
+          strip,
+          rock,
+          stoneColors[j % 5],
+          side * random(6.32, 7.23),
+          y + 0.02,
+          z - j * 0.14,
+          radius * 1.21,
+          radius,
+          radius,
+        ).rotation.x = -0.42;
+      }
+      for (let j = 0; j < 10; j++) {
+        const bx = side * random(5.15, 6.55);
+        const h = random(0.16, 0.68);
+        part(
+          face,
+          cone,
+          j % 3 ? 0xa2a840 : 0xe4a932,
+          bx,
+          y + 0.11,
+          z,
+          0.09,
+          h,
+          0.085,
+        ).rotation.z = random(-0.62, 0.62);
+      }
     }
+  }
+  // Fractured, flush slabs break up the loose gravel at the shoulders.
+  for (let i = 0; i < 48; i++) {
+    const d = random(0, span),
+      x = (i % 2 ? 1 : -1) * random(3.3, 6.1);
+    const y = elevation(start + d) - elevation(start);
+    const slab = part(
+      face,
+      rock,
+      i % 3 ? 0x967562 : 0xb49a70,
+      x,
+      y - 0.029,
+      -d,
+      random(0.25, 1.07),
+      0.061,
+      random(0.13, 0.54),
+    );
+    slab.rotation.set(gradeAt(start + d), random(-0.7, 0.7), 0);
+  }
+  for (let i = 0; i < 475; i++) {
+    const d = random(0, span),
+      x = random(-6, 6);
+    const y = elevation(start + d) - elevation(start);
+    const w = random(0.028, 0.13) * (Math.abs(x) > 4 ? 1.6 : 1);
+    part(
+      face,
+      rock,
+      [0x986a50, 0xe6b881, 0xab785b, 0x82605a, 0xceb087][i % 5],
+      x,
+      y,
+      -d,
+      w,
+      0.036,
+      w * 1.4,
+    ).rotation.x = gradeAt(start + d);
   }
   bake(strip);
-  const grass = group(strip);
-  const blade = new T.ConeGeometry(1, 1, 3);
-  for (let i = 0; i < 340; i++) {
-    const x = random(3.4, 8.5) * (i % 2 ? -1 : 1),
-      z = random(-24, 0);
-    const h = (Math.abs(x) - 2.95) * random(0.03, 0.18);
-    const color = [0x97bb39, 0x778f1b, 0xd8d949, 0xc8d635, 0x788d25][i % 5];
-    for (let j = -1; j <= 1; j++)
-      part(
-        grass,
-        blade,
-        color,
-        x + j * h * 0.21,
-        h * 0.34,
-        z,
-        0.07,
-        h,
-        0.058,
-      ).rotation.z = -0.54 * j;
-    if (i % 4 === 0) {
-      part(
-        grass,
-        rock,
-        i % 8 ? 0xffba24 : 0xfffaf0,
-        x,
-        h * 0.69,
-        z,
-        0.11,
-        0.08,
-        0.108,
-      );
-    }
-  }
-  for (let i = 0; i < 168; i++) {
-    const x = random(-6, 6),
-      z = random(-24, 0);
-    const size = random(0.031, 0.133);
-    part(
-      grass,
-      rock,
-      [0x799625, 0xeac746, 0xafc435, 0x88a227][i % 4],
-      x,
-      0.014,
-      z,
-      size,
-      0.021,
-      size * 1.6,
-    ).rotation.y = random(-2, 2);
-  }
-  bake(grass);
-  grass.children[0].castShadow = false;
-  strip.add(trail());
+  strip.add(floor);
+  bake(face);
+  face.children[0].castShadow = false;
   return strip;
 }
-
-const strip = meadow();
-const strips = [strip, ...Array.from({ length: 3 }, () => strip.clone())];
-scene.add(...strips);
+const strips = Array.from({ length: count }, (_, i) => ridge(i));
+function descend(travel) {
+  strips.forEach((strip, i) => {
+    const offset = travel - i * span;
+    const z = offset - period * Math.ceil((offset - 40) / period);
+    strip.position.set(0, terrainY(z, travel), z);
+  });
+}
+// Uneven stone ribs with a broken snow line on the far summits.
+const peaks = group(scene);
+function peak(x, z, top, width, snow) {
+  const grid = new T.PlaneGeometry(1, 1, 12, 3);
+  const pos = grid.attributes.position;
+  const lean = random(-0.4, 0.4) * width;
+  for (let i = 0; i < 12; i++) {
+    const angle = (-tau * i) / 12;
+    const rib = random(0.66, 1.22);
+    const ice = random(0.14, 0.33),
+      foot = random(0.44, 0.61);
+    for (const col of i === 0 ? [0, 12] : [i]) {
+      for (const [j, v] of [0, ice, foot, 1].entries()) {
+        const radius = width * v * rib * (j === 2 ? 1.24 : 1);
+        pos.setXYZ(
+          13 * j + col,
+          lean * (1 - v) + Math.cos(angle) * radius,
+          top - (top + 54) * v,
+          Math.sin(angle) * radius,
+        );
+      }
+    }
+  }
+  const geo = grid.toNonIndexed();
+  geo.computeVertexNormals();
+  geo.clearGroups();
+  const granite = new T.MeshLambertMaterial({
+    color: snow ? 0x435775 : 0x344b60,
+  });
+  if (snow) {
+    geo.addGroup(0, 72, 0);
+    geo.addGroup(72, 144, 1);
+  }
+  const m = new T.Mesh(
+    geo,
+    snow ? [new T.MeshLambertMaterial({ color: 0xf8fbff }), granite] : granite,
+  );
+  m.position.set(x, 0, z);
+  peaks.add(m);
+}
+for (let i = -5; i <= 5; i++) {
+  peak(i * 13, -random(63, 77), random(4, 16), random(22, 33), true);
+}
+for (const side of [-1, 1]) {
+  for (let i = 0; i < 6; i++) {
+    peak(side * random(26, 36), -i * 12, random(-12, 4), random(13, 23), false);
+  }
+}
 const flecks = new T.InstancedMesh(
   rock,
-  new T.MeshBasicMaterial({ color: 0xffc65e }),
-  96,
+  new T.MeshBasicMaterial({ color: 0xffdfac }),
+  52,
 );
 flecks.frustumCulled = false;
 scene.add(flecks);
@@ -711,7 +760,7 @@ function leaves(travel) {
     const z = ((((travel + i * 13.125) % 32) + 32) % 32) - 24;
     speck.position.set(
       5.7 * Math.sin(i * 42) + Math.sin(phase),
-      2.2 + Math.cos(i * 3 + time * 0.7) * 2,
+      terrainY(z, travel) + 2.2 + Math.cos(i * 3 + time * 0.7) * 2,
       z,
     );
     speck.rotation.set(phase, phase * 0.62, phase * 0.41);
@@ -828,10 +877,10 @@ function resize() {
 }
 addEventListener("resize", resize);
 resize();
-camera.position.set(0, 1.17, 4.97);
+camera.position.set(0, 3.12, 4.97);
 bunny.root.rotation.y = 0.43;
 camera.rotation.order = "YXZ";
-camera.rotation.x = -0.009;
+camera.rotation.x = -0.42;
 pack.forEach((a, i) => {
   a.root.position.set(
     [-1.19, 1.16, -2.64, 2.64, -0.5, 0.83][i],
@@ -970,8 +1019,8 @@ function drum(volume) {
   osc.start();
   osc.stop(t + 0.19);
 }
-const portraitView = { height: 17.8, distance: 14.6, pitch: -0.85 };
-const landscapeView = { height: 15.8, distance: 13.1, pitch: -0.84 };
+const portraitView = { height: 19.7, distance: 11.9, pitch: -1.005 };
+const landscapeView = { height: 17.7, distance: 10.7, pitch: -0.99 };
 
 function resetChase() {
   race = newRun();
@@ -1059,7 +1108,11 @@ function follow(dt) {
     // Keep the final scrum in frame while the pack piles onto it.
     const side = race.side;
     camera.position.x = mix(camera.position.x, b.x + side * 3.34, focus);
-    camera.position.y = mix(camera.position.y, 2.34, focus);
+    camera.position.y = mix(
+      camera.position.y,
+      2.34 + terrainY(4.73, race.distance),
+      focus,
+    );
     camera.position.z = mix(camera.position.z, 4.73, focus);
     camera.lookAt(b.x, b.y + (portrait ? 0.85 : 1.08), 0);
     camera.fov = mix(camera.fov, 43, focus);
@@ -1083,7 +1136,10 @@ function follow(dt) {
     );
     camera.rotation.x = mix(
       camera.rotation.x,
-      view.pitch + b.y * 0.034 + shake * 0.056 * Math.cos(time * 67),
+      view.pitch +
+        (gradeAt(race.distance) + Math.atan(grade)) * 0.18 +
+        b.y * 0.034 +
+        shake * 0.056 * Math.cos(time * 67),
       focus,
     );
     camera.rotation.y = mix(camera.rotation.y, -b.x * 0.014, focus);
@@ -1152,7 +1208,7 @@ function kickDust() {
     mote.dy = random(0.9, 3.1);
   }
 }
-function scatter(dt) {
+function scatter(dt, travel) {
   for (const [i, mote] of dust.entries()) {
     mote.age += dt;
     const age = mote.age;
@@ -1163,6 +1219,7 @@ function scatter(dt) {
         Math.max(0, mote.dy * age - 6 * age * age),
         mote.z + sign * age * 8,
       );
+      speck.position.y += terrainY(speck.position.z, travel);
       speck.scale.setScalar((0.24 - age) * 0.24);
       speck.rotation.set(i, age * 8, i);
     } else speck.scale.setScalar(0);
@@ -1187,8 +1244,10 @@ function frame(now) {
       const previous = stridePhase;
       stridePhase = (time * 1.27) % 1;
       if (previous > stridePhase) kickDust();
+      bunny.root.position.y = 0;
       bound(bunny, stridePhase, 0);
       pack.forEach((a, i) => {
+        a.root.position.y = 0;
         const phase = time * 11 + i * 2.5;
         const trip = (time + 1.76 * i) % 5;
         const flight = i % 2 === 0 && trip > 3.94 ? (trip - 3.94) / 1.06 : 0;
@@ -1202,11 +1261,12 @@ function frame(now) {
       showChase(elapsed);
       if (!race.catcher) score.textContent = Math.floor(race.distance) + " m";
     }
-    scatter(elapsed);
     const travel = mode === "intro" ? -time * 5.6 : race.distance;
-    strips.forEach(
-      (g, i) => (g.position.z = (((travel % 24) + 24) % 24) + 13 - i * 24),
-    );
+    scatter(elapsed, travel);
+    descend(travel);
+    onGround(bunny.root, travel);
+    for (const a of pack) onGround(a.root, travel);
+    if (mode !== "intro") for (const o of obstacles) onGround(o.root, travel);
     leaves(travel);
     renderer.render(scene, camera);
   }

@@ -144,7 +144,7 @@ function moveProps(run, travel, dt, sound) {
       o.x = between(-4.85, 4.85);
       o.hit = false;
     }
-    if (!o.hit && touches(o, run.rabbit, 0.22)) {
+    if (!o.hit && touches(o, run.rabbit, 0.17)) {
       o.hit = true;
       o.squash = 0.4;
       bounceRabbit(run, o, sound);
@@ -213,8 +213,8 @@ function dive(run, t, dt, sound) {
   if (
     t.z < 0.88 &&
     t.z > -0.42 &&
-    Math.abs(t.x - b.x) < 0.72 &&
-    b.y < t.y + 0.82
+    Math.abs(t.x - b.x) < 0.67 &&
+    b.y < t.y + 0.76
   ) {
     run.catcher = t;
     run.finishTime = 0;
@@ -287,13 +287,10 @@ function moveTiger(run, t, dt, sound) {
   for (const o of run.objects) {
     if (!touches(o, t, 0.32)) continue;
     const spring = o.type === "cap";
-    trip(
-      run,
-      t,
-      Math.sign(t.x - o.x) || sign(),
-      spring ? 14.3 : between(7.1, 11.4),
-      sound,
-    );
+    // Logs throw runners to the flanks, away from the rabbit's line.
+    const side =
+      o.type === "log" ? Math.sign(t.x - run.rabbit.x) : Math.sign(t.x - o.x);
+    trip(run, t, side || t.side, spring ? 14.3 : between(7.1, 11.4), sound);
     o.squash = 0.4;
     if (spring) sound("spring");
     break;
