@@ -393,7 +393,6 @@ function puppet(animal) {
     if (part.isGroup && part !== pivot) rig.add(part);
   }
   animal.pivot = pivot;
-  animal.rig = rig;
   return animal;
 }
 
@@ -454,39 +453,9 @@ function gallop(a, phase, stand, reach, flop) {
 const bunny = puppet(rabbit());
 const pack = Array.from({ length: race.tigers.length }, (_, i) => {
   const a = puppet(tiger());
-  a.coat = paint.clone();
-  a.rig.traverse((mesh) => {
-    if (mesh.isMesh) mesh.material = a.coat;
-  });
   a.root.scale.setScalar([0.91, 0.85, 1, 0.94, 0.87, 0.96][i]);
   return a;
 });
-
-// Only fade a tiger if it crosses the sightline between the camera
-// and the rabbit. Flung tigers remain solid as they fly past the sides.
-function keepRabbitVisible(a, t, dt) {
-  const b = race.rabbit;
-  const eye = camera.position;
-  const fraction = t.z / eye.z;
-  const x = mix(b.x, eye.x, fraction);
-  const y = mix(b.y + 0.67, eye.y, fraction);
-  const centre = t.y + 0.85 + 0.58 * a.stand;
-  const blocked =
-    t !== race.catcher &&
-    fraction > 0 &&
-    Math.abs(t.x - x) < 0.83 &&
-    Math.abs(centre - y) < 0.85 + 0.44 * a.stand + 0.43 * a.flop;
-  a.coat.opacity = mix(
-    a.coat.opacity,
-    blocked ? 0.16 : 1,
-    1 - Math.exp(-dt * (blocked ? 38 : 15)),
-  );
-  const transparent = a.coat.opacity < 0.985;
-  if (a.coat.transparent !== transparent) {
-    a.coat.transparent = transparent;
-    a.coat.needsUpdate = true;
-  }
-}
 
 function posePack(dt, photo) {
   pack.forEach((a, i) => {
@@ -506,15 +475,13 @@ function posePack(dt, photo) {
     a.stand = mix(a.stand, reaching ? 1 : near ? 0.86 : 0, blend);
     a.reach = mix(a.reach, airborne ? 1 : 0, blend);
     a.flop = mix(a.flop, flailing ? 1 : 0, blend);
-    a.root.visible = t.z < camera.position.z - 1.15;
+    // Keep foreground runners out of the final photo.
+    a.root.visible =
+      mode === "over"
+        ? t === race.catcher || t.z < 0
+        : t.z < camera.position.z - 1.15;
     if (!a.root.visible) return;
     placeActor(a, t, t.yaw);
-    keepRabbitVisible(a, t, dt);
-    // Keep a half-faded foreground runner out of the freeze frame.
-    if (mode === "over" && t !== race.catcher && a.coat.transparent) {
-      a.root.visible = false;
-      return;
-    }
     const phase =
       race.time * (flailing ? 18 : reaching ? 21 : 13 + i * 0.39) + t.phase;
     if (t === race.catcher && photo > 0) {
@@ -1003,15 +970,14 @@ function drum(volume) {
   osc.start();
   osc.stop(t + 0.19);
 }
-const portraitView = { height: 11.8, distance: 14.6, pitch: -0.66 };
-const landscapeView = { height: 10.4, distance: 13.1, pitch: -0.64 };
+const portraitView = { height: 17.8, distance: 14.6, pitch: -0.85 };
+const landscapeView = { height: 15.8, distance: 13.1, pitch: -0.84 };
 
 function resetChase() {
   race = newRun();
   for (const mote of dust) mote.age = 1;
   for (const a of pack) {
     a.stand = a.reach = a.flop = 0;
-    a.coat.opacity = 1;
     a.pivot.scale.y = 1;
   }
   const view = camera.aspect < 0.8 ? portraitView : landscapeView;
