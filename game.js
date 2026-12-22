@@ -1,4 +1,6 @@
+import { newRun, stepRun } from "./chase.js?v=3";
 import * as T from "./assets/three.js?v=2";
+let race = newRun();
 const el = (s) => document.querySelector(s);
 const renderer = new T.WebGLRenderer({
   canvas: el("canvas"),
@@ -7,10 +9,10 @@ const renderer = new T.WebGLRenderer({
 });
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(48, 1, 0.08, 110);
-scene.fog = new T.Fog(0xffd599, 5, 59);
-scene.add(new T.HemisphereLight(0xfff5ee, 0xefaf9d, 1.57));
-const sun = new T.DirectionalLight(0xffe3a5, 3.44);
-sun.position.set(10, 14, -13);
+scene.fog = new T.Fog(0xd4edec, 10, 69);
+scene.add(new T.HemisphereLight(0xf2f8ff, 0xffdfb5, 1.74));
+const sun = new T.DirectionalLight(0xffe7bc, 2.92);
+sun.position.set(9, 15, -7);
 sun.castShadow = true;
 Object.assign(sun.shadow.camera, {
   left: -16,
@@ -202,12 +204,14 @@ function pose(phase) {
   const fraction = (phase - prev[0]) / (next[0] - prev[0]);
   return prev.map((v, j) => mix(v, next[j], fraction));
 }
-function bone(mesh, x, y, z, endY, endZ) {
+function bone(mesh, x, y, z, endY, endZ, dx) {
   mesh.position.set(x, y, z);
   mesh.rotation.x = Math.atan2(endZ - z, endY - y);
-  mesh.scale.y = Math.hypot(endY - y, endZ - z);
+  const length = Math.hypot(endY - y, endZ - z);
+  mesh.rotation.z = -Math.atan2(dx, length);
+  mesh.scale.y = Math.hypot(length, dx);
 }
-function bound(b, phase, turn) {
+function bound(b, phase, turn, spread = 0) {
   const angle = phase * tau;
   const [, lift, pitch] = pose(phase);
   b.back.position.y = lift;
@@ -235,9 +239,10 @@ function bound(b, phase, turn) {
       reach;
     const jointY = y + dy / 2 + dz * bend,
       jointZ = z + dz / 2 - dy * bend;
-    bone(upper, x, y, z, jointY, jointZ);
-    bone(shin, x, jointY, jointZ, toeY, toeZ);
-    foot.position.set(x, toeY, toeZ);
+    const dx = side * spread * 0.159;
+    bone(upper, x, y, z, jointY, jointZ, dx);
+    bone(shin, x + dx, jointY, jointZ, toeY, toeZ, dx);
+    foot.position.set(x + 2 * dx, toeY, toeZ);
     foot.rotation.x = rear
       ? step[7]
       : step[4] > 0.09
@@ -261,11 +266,14 @@ function tiger() {
     head = group(body, 0, 0.87, 0.758);
   const legs = [],
     tail = [];
-  shadow(root, 0.51, 1.14);
+  const contact = shadow(root, 0.51, 1.14);
   part(body, ball, amber, 0, 0.688, -0.053, 0.451, 0.399, 1.075);
   part(body, ball, cream, 0, 0.594, 0.55, 0.38, 0.395, 0.426);
   part(head, ball, amber, 0, 0, 0, 0.526, 0.425, 0.478);
-  part(head, ball, ink, 0, -0.193, 0.389, 0.211, 0.129, 0.103);
+  part(head, ball, ink, 0, -0.206, 0.389, 0.211, 0.169, 0.121);
+  const tongue = group(head, 0, -0.244, 0.486);
+  part(tongue, ball, 0xff536b, 0, -0.098, 0, 0.091, 0.161, 0.047);
+  bake(tongue);
   for (const s of [-1, 1]) {
     part(head, ball, ink, s * 0.375, 0.3, -0.066, 0.134, 0.16, 0.107);
     part(head, ball, 0xffcc89, s * 0.375, 0.3, 0.001, 0.094, 0.102, 0.066);
@@ -282,19 +290,20 @@ function tiger() {
       0.18,
       0.046,
     ).rotation.z = Math.PI;
-    part(head, ball, 0xffcf46, s * 0.216, 0.064, 0.42, 0.074, 0.06, 0.036);
-    part(head, ball, ink, s * 0.216, 0.066, 0.446, 0.039, 0.05, 0.02);
+    part(head, ball, 0xfff8ee, s * 0.195, 0.107, 0.416, 0.132, 0.151, 0.089);
+    part(head, ball, ink, s * 0.154, 0.123, 0.5, 0.043, 0.056, 0.027);
+    part(head, ball, 0xffffff, s * 0.148, 0.14, 0.528, 0.013, 0.013, 0.01);
     part(
       head,
       ball,
       ink,
-      s * 0.223,
-      0.132,
-      0.4,
-      0.149,
-      0.051,
-      0.04,
-    ).rotation.z = s * 0.45;
+      s * 0.22,
+      0.283,
+      0.304,
+      0.124,
+      0.025,
+      0.046,
+    ).rotation.z = s * 0.31;
     for (let i = -1; i <= 1; i++) {
       part(
         head,
@@ -373,26 +382,161 @@ function tiger() {
   }
   bake(head);
   bake(body);
-  return { root, body, legs, tail, head };
+  return { root, body, legs, tail, head, contact, tongue };
 }
-function gallop(a, phase, crouch, leap) {
-  a.body.position.y = 0.08 + 0.112 * Math.sin(phase) - 0.21 * crouch;
-  a.body.rotation.x = 0.097 * Math.cos(phase) - leap * 0.19;
-  a.head.rotation.x = -a.body.rotation.x * 0.6;
+// Keep the feet and contact patch on the trail while the model turns
+// about its belly. A nose-first landing shouldn't pivot around the toes.
+function puppet(animal) {
+  const pivot = group(animal.root, 0, 0.68, 0);
+  const rig = group(pivot, 0, -0.68, 0);
+  for (const part of [...animal.root.children]) {
+    if (part.isGroup && part !== pivot) rig.add(part);
+  }
+  animal.pivot = pivot;
+  animal.rig = rig;
+  return animal;
+}
+
+function placeActor(actor, state, yaw) {
+  actor.root.position.set(state.x, 0, state.z);
+  actor.root.rotation.y = Math.PI + yaw;
+  actor.pivot.position.y = 0.68 + state.y;
+  actor.pivot.rotation.set(state.pitch, 0, state.roll);
+  actor.contact.material.opacity = 0.22 / (1 + state.y * 3);
+}
+
+function gallop(a, phase, stand, reach, flop) {
+  // Pivot the torso towards upright as a tiger gets excited. Its front
+  // paws then reach over its head while the back paws keep pedalling.
+  const lean = -1.19 * stand + 0.09 * Math.cos(phase);
+  const lift = 0.09 + 0.105 * Math.sin(phase) + 0.51 * stand;
+  a.body.rotation.set(lean, 0, stand * 0.115 * Math.sin(phase * 0.5));
+  a.body.position.set(
+    0,
+    lift + 0.688 * (1 - Math.cos(lean)),
+    -0.688 * Math.sin(lean),
+  );
+  a.head.rotation.set(
+    -lean * 0.92 + 0.31 * flop * Math.cos(phase),
+    0.18 * flop * Math.sin(phase),
+    0.12 * Math.sin(phase * 0.73) + flop * 0.45 * Math.cos(phase * 0.54),
+  );
+  a.tongue.rotation.x = 0.48 + 0.54 * Math.cos(phase * 1.21);
+  a.tongue.rotation.z = 0.32 * Math.sin(phase);
   for (const { joint, s, end } of a.legs) {
-    const swing = phase + s * 0.49 + (end < 0 ? 2.09 : 0);
-    joint.rotation.x = mix(0.94 * Math.cos(swing), -end * 1.19, leap);
-    joint.position.y =
-      0.71 - 0.173 * Math.abs(Math.cos(swing)) + 0.091 * crouch;
+    const arm = end > 0;
+    const swing = phase + s * (arm ? 0.54 : 1.34) + (arm ? 0 : 1.8);
+    const normal = 0.96 * Math.cos(swing);
+    const sprint = arm
+      ? -1.23 + 0.84 * Math.sin(swing + phase * 0.43)
+      : 1.18 + normal;
+    const grasp = arm ? -1.42 : 1.38;
+    const kick = Math.sin(phase * (arm ? 1.11 : 0.73) + end + s) * 1.3;
+    joint.rotation.x = mix(
+      mix(mix(normal, sprint, stand), grasp, reach),
+      kick,
+      flop,
+    );
+    joint.rotation.z =
+      s *
+      (stand * (arm ? 0.83 : 0.24) + flop * (1.41 + 0.48 * Math.cos(swing)));
+    joint.position.y = 0.71 - 0.085 * Math.abs(Math.cos(swing));
   }
   a.tail.forEach((link, i) => {
     link.rotation.x =
-      (i === 0 ? 0.24 : -0.059) + 0.085 * Math.sin(phase - i * 0.62);
-    link.rotation.y = 0.092 * Math.sin(phase * 0.5 - i * 0.48);
+      (i === 0 ? 0.24 : -0.059) +
+      0.105 * Math.sin(phase - i * 0.62) +
+      (i === 0 ? 1.38 * stand : 0);
+    link.rotation.y = (0.112 + 0.17 * flop) * Math.sin(phase * 0.52 - i * 0.54);
   });
 }
-const bunny = rabbit(),
-  pack = Array.from({ length: 5 }, tiger);
+
+const bunny = puppet(rabbit());
+const pack = Array.from({ length: race.tigers.length }, (_, i) => {
+  const a = puppet(tiger());
+  a.coat = paint.clone();
+  a.rig.traverse((mesh) => {
+    if (mesh.isMesh) mesh.material = a.coat;
+  });
+  a.root.scale.setScalar([0.91, 0.85, 1, 0.94, 0.87, 0.96][i]);
+  return a;
+});
+
+// Only fade a tiger if it crosses the sightline between the camera
+// and the rabbit. Flung tigers remain solid as they fly past the sides.
+function keepRabbitVisible(a, t, dt) {
+  const b = race.rabbit;
+  const eye = camera.position;
+  const fraction = t.z / eye.z;
+  const x = mix(b.x, eye.x, fraction);
+  const y = mix(b.y + 0.67, eye.y, fraction);
+  const centre = t.y + 0.85 + 0.58 * a.stand;
+  const blocked =
+    t !== race.catcher &&
+    fraction > 0 &&
+    Math.abs(t.x - x) < 0.83 &&
+    Math.abs(centre - y) < 0.85 + 0.44 * a.stand + 0.43 * a.flop;
+  a.coat.opacity = mix(
+    a.coat.opacity,
+    blocked ? 0.16 : 1,
+    1 - Math.exp(-dt * (blocked ? 38 : 15)),
+  );
+  const transparent = a.coat.opacity < 0.985;
+  if (a.coat.transparent !== transparent) {
+    a.coat.transparent = transparent;
+    a.coat.needsUpdate = true;
+  }
+}
+
+function posePack(dt, photo) {
+  pack.forEach((a, i) => {
+    const t = race.tigers[i];
+    const chasing = t.state === "chase";
+    const reaching = t.state === "reach";
+    const flailing =
+      t.state === "tumble" || t.state === "skid" || t === race.catcher;
+    const airborne = t.state === "dive";
+    const near =
+      chasing &&
+      t.z < 5.5 &&
+      i % 3 !== 2 &&
+      Math.abs(t.x - race.rabbit.x) > 0.83;
+    // Blend from all fours to a two-legged scramble to a full belly flop.
+    const blend = 1 - Math.exp(-dt * 16);
+    a.stand = mix(a.stand, reaching ? 1 : near ? 0.86 : 0, blend);
+    a.reach = mix(a.reach, airborne ? 1 : 0, blend);
+    a.flop = mix(a.flop, flailing ? 1 : 0, blend);
+    a.root.visible = t.z < camera.position.z - 1.15;
+    if (!a.root.visible) return;
+    placeActor(a, t, t.yaw);
+    keepRabbitVisible(a, t, dt);
+    // Keep a half-faded foreground runner out of the freeze frame.
+    if (mode === "over" && t !== race.catcher && a.coat.transparent) {
+      a.root.visible = false;
+      return;
+    }
+    const phase =
+      race.time * (flailing ? 18 : reaching ? 21 : 13 + i * 0.39) + t.phase;
+    if (t === race.catcher && photo > 0) {
+      gallop(a, 0, photo, 0, 1 - photo);
+      a.head.rotation.x = 1.18 * photo;
+      for (const { joint, s, end } of a.legs) {
+        if (end < 0) {
+          joint.rotation.x = mix(joint.rotation.x, 1.1, photo);
+          continue;
+        }
+        joint.rotation.x = mix(joint.rotation.x, 0.44, photo);
+        joint.rotation.z = mix(joint.rotation.z, -s * 0.34, photo);
+      }
+    } else gallop(a, phase, a.stand, a.reach, a.flop);
+    if (t.state === "skid") {
+      const flat = Math.min(1, Math.max(0, t.timer) * 8);
+      a.pivot.scale.y = 1 - flat * 0.53;
+      a.pivot.position.y *= a.pivot.scale.y;
+    } else a.pivot.scale.y = 1;
+  });
+}
+
 // Paint a tile of packed soil, grass, gravel and leaf litter once on load.
 function trail() {
   const tile = document.createElement("canvas");
@@ -400,17 +544,13 @@ function trail() {
   const ctx = tile.getContext("2d");
   const gradient = ctx.createLinearGradient(0, 0, 1024, 0);
   for (const [at, color] of [
-    [0, "#36452e"],
-    [0.23, "#727432"],
-    [0.29, "#aea439"],
-    [0.35, "#bd8742"],
-    [0.46, "#edb273"],
-    [0.5, "#d29856"],
-    [0.54, "#edb273"],
-    [0.65, "#bd8742"],
-    [0.71, "#aea439"],
-    [0.77, "#727432"],
-    [1, "#36452e"],
+    [0, "#618739"],
+    [0.21, "#96bc3c"],
+    [0.34, "#b3c854"],
+    [0.5, "#c1c854"],
+    [0.66, "#b3c854"],
+    [0.79, "#96bc3c"],
+    [1, "#618739"],
   ])
     gradient.addColorStop(at, color);
   ctx.fillStyle = gradient;
@@ -422,7 +562,7 @@ function trail() {
     const size = Math.random() ** 5 * (rim ? 15 : 6) + 0.6;
     ctx.globalAlpha = random(0.06, 0.36);
     ctx.fillStyle =
-      i % 2 ? (rim ? "#d6c737" : "#ffeab1") : rim ? "#194121" : "#622813";
+      i % 2 ? (rim ? "#d6c737" : "#ebee98") : rim ? "#194121" : "#569222";
     ctx.fillRect(x, y, size, size * random(0.31, 1.8));
   }
   const map = new T.CanvasTexture(tile);
@@ -437,100 +577,108 @@ function trail() {
   ground.receiveShadow = true;
   return ground;
 }
+const ground = new T.Mesh(
+  new T.PlaneGeometry(150, 125),
+  new T.MeshLambertMaterial({ color: 0x62873a }),
+);
+ground.rotation.x = -Math.PI / 2;
+ground.position.set(0, -0.035, -26);
+scene.add(ground);
 const hills = group(scene);
 for (let i = -10; i <= 10; i++) {
-  const h = random(8, 22) + Math.abs(i) * 1.25;
-  part(hills, rock, 0x706374, i * 6, -6, -random(61, 70), 12, h, 11);
-  part(hills, rock, 0x465659, i * 6, -7, -random(44, 51), 9, h * 0.81, 7);
+  const h = random(8, 17) + Math.abs(i) * 1.32;
+  part(
+    hills,
+    rock,
+    0x527d75,
+    i * 6,
+    -6,
+    -random(58, 67),
+    12,
+    h,
+    11,
+  ).rotation.z = random(-0.55, 0.55);
+  part(
+    hills,
+    rock,
+    0x5b9159,
+    i * 6,
+    -7,
+    -random(43, 53),
+    9,
+    h * 0.76,
+    7,
+  ).rotation.z = random(-0.47, 0.47);
+  if (i % 3 === 0 && i !== 0) {
+    const y = random(8, 16);
+    for (let j = -1; j <= 1; j++)
+      part(
+        hills,
+        ball,
+        0xfffffa,
+        i * 6 + j * 3,
+        y,
+        -46,
+        4,
+        j === 0 ? 2.12 : 1.2,
+        3,
+      );
+  }
 }
 bake(hills);
-function forest() {
+function meadow() {
   const strip = group(scene);
   for (const side of [-1, 1]) {
-    for (let i = 0; i < 28; i++) {
-      const z = random(-24, 0),
-        x = side * (i < 8 ? random(6.9, 9) : random(10, 23));
-      const height = random(6, 17),
-        width = random(0.165, 0.55);
-      const trunk = part(
-        strip,
-        tube,
-        i % 2 ? 0x463439 : 0x5c3631,
-        x,
-        height / 2,
-        z,
-        width,
-        height,
-        width,
-      );
-      trunk.rotation.z = random(-0.08, 0.08);
-      part(strip, cone, 0x392a28, x, 1.4, z, width * 1.86, 3, width * 1.86);
-      if (i % 3 === 0) {
-        for (let j = 0; j < 4; j++)
-          part(
-            strip,
-            cone,
-            [0x152e30, 0x21413a, 0x305447, 0x526530][j],
-            x,
-            height * (0.47 + j * 0.158),
-            z,
-            2.55 - 0.38 * j,
-            height * 0.52,
-            2.55 - 0.38 * j,
-          );
-      } else {
-        const color = [0xf79017, 0xea5014, 0xffc22a, 0xa43211, 0xe6740b][i % 5];
-        for (let j = 0; j < 4; j++) {
-          const spread = j ? random(-2.5, 2.5) : 0;
-          part(
-            strip,
-            rock,
-            color,
-            x + spread,
-            height - Math.abs(spread),
-            z + random(-1, 1),
-            random(1.8, 3.4),
-            random(1.8, 3.2),
-            2.6,
-          );
-        }
-        part(
-          strip,
-          tube,
-          0x583029,
-          x - side * 0.68,
-          height * 0.61,
-          z,
-          0.135,
-          3.4,
-          0.14,
-        ).rotation.z = side * 0.89;
+    for (let i = 0; i < 6; i++) {
+      const z = -i * 4,
+        x = side * 6.7;
+      part(strip, box, 0x844622, x, 0.69, z, 0.18, 1.38, 0.18).rotation.z =
+        random(-0.13, 0.13);
+      for (const y of [0.41, 1.02]) {
+        part(strip, box, 0xa26538, x, y, z - 2, 0.12, 0.149, 4.21).rotation.x =
+          random(-0.059, 0.059);
       }
     }
-    for (let i = 0; i < 38; i++) {
-      const x = side * random(6.53, 10),
-        z = random(-24, 0);
+    for (let i = 0; i < 13; i++) {
+      const z = random(-24, 0),
+        x = side * random(9.7, 25);
+      const height = random(3, 10);
+      const color = [0xe88a17, 0xffc333, 0x92c141, 0x569735, 0xf6612b][i % 5];
       part(
         strip,
-        rock,
-        [0x7d7e26, 0x523c37, 0x3e601b, 0x96751b][i % 4],
+        tube,
+        0x562d2c,
         x,
-        0.23,
+        height * 0.32,
         z,
-        random(0.48, 1.28),
-        random(0.59, 1.68),
-        random(0.81, 2.31),
+        0.26,
+        height * 0.65,
+        0.26,
       );
+      for (let j = -1; j <= 1; j++) {
+        part(
+          strip,
+          rock,
+          color,
+          x + j * 1.35,
+          height * 0.84 - Math.abs(j),
+          z + random(-1, 1),
+          1.86,
+          height * 0.39,
+          1.82,
+        );
+      }
+      part(strip, rock, 0x6b9228, x, 0.2, z, 2.2, 1.62, 2.5);
     }
   }
   bake(strip);
   const grass = group(strip);
   const blade = new T.ConeGeometry(1, 1, 3);
-  for (let i = 0; i < 550; i++) {
-    const x = random(3.6, 7.5) * (i % 2 ? -1 : 1),
+  for (let i = 0; i < 340; i++) {
+    const x = random(3.4, 8.5) * (i % 2 ? -1 : 1),
       z = random(-24, 0);
-    const h = (Math.abs(x) - 3) * random(0.04, 0.26);
-    const color = [0xffbc2f, 0x97a12c, 0xf89116, 0xc0ac24, 0x726717][i % 5];
+    const h = (Math.abs(x) - 2.95) * random(0.03, 0.18);
+    const color = [0x97bb39, 0x778f1b, 0xd8d949, 0xc8d635, 0x788d25][i % 5];
     for (let j = -1; j <= 1; j++)
       part(
         grass,
@@ -542,22 +690,35 @@ function forest() {
         0.07,
         h,
         0.058,
-      ).rotation.z = j * -0.54;
+      ).rotation.z = -0.54 * j;
+    if (i % 4 === 0) {
+      part(
+        grass,
+        rock,
+        i % 8 ? 0xffba24 : 0xfffaf0,
+        x,
+        h * 0.69,
+        z,
+        0.11,
+        0.08,
+        0.108,
+      );
+    }
   }
-  for (let i = 0; i < 325; i++) {
+  for (let i = 0; i < 168; i++) {
     const x = random(-6, 6),
       z = random(-24, 0);
-    const size = random(0.021, 0.114);
+    const size = random(0.031, 0.133);
     part(
       grass,
       rock,
-      [0x804430, 0xffb628, 0xde6121, 0x965731][i % 4],
+      [0x799625, 0xeac746, 0xafc435, 0x88a227][i % 4],
       x,
       0.014,
       z,
       size,
-      0.027,
-      size * 1.54,
+      0.021,
+      size * 1.6,
     ).rotation.y = random(-2, 2);
   }
   bake(grass);
@@ -565,7 +726,8 @@ function forest() {
   strip.add(trail());
   return strip;
 }
-const strip = forest();
+
+const strip = meadow();
 const strips = [strip, ...Array.from({ length: 3 }, () => strip.clone())];
 scene.add(...strips);
 const flecks = new T.InstancedMesh(
@@ -594,8 +756,10 @@ function leaves(travel) {
   flecks.instanceMatrix.needsUpdate = true;
 }
 
-function barrier(log) {
-  const root = group(scene);
+function barrier({ type }) {
+  const carrier = group(scene);
+  const root = group(carrier);
+  const log = type === "log";
   if (log) {
     part(root, tube, 0x552c22, 0, 0.41, 0, 0.416, 3, 0.416).rotation.z =
       Math.PI / 2;
@@ -623,24 +787,45 @@ function barrier(log) {
         0.14,
       ).rotation.z = s * 0.62;
     }
+  } else if (type === "cap") {
+    part(root, tube, cream, 0, 0.29, 0, 0.337, 0.58, 0.337);
+    part(root, ball, cream, 0, 0.43, 0, 0.98, 0.168, 0.98);
+    part(root, ball, 0xf43616, 0, 0.59, 0, 1.08, 0.414, 1.08);
+    part(root, ball, cream, 0, 0.989, 0, 0.196, 0.039, 0.196);
+    for (let i = 0; i < 7; i++) {
+      const angle = (i / 7) * tau;
+      const dot = part(
+        root,
+        ball,
+        cream,
+        Math.sin(angle) * 0.793,
+        0.869,
+        Math.cos(angle) * 0.793,
+        0.151,
+        0.043,
+        0.142,
+      );
+      dot.rotation.order = "YXZ";
+      dot.rotation.y = angle;
+      dot.rotation.x = 0.41;
+    }
   } else {
     part(root, rock, 0x625555, 0, 0.39, 0, 1, 0.97, 0.81);
     part(root, rock, 0x998078, 0.54, 0.2, 0.39, 0.6, 0.54, 0.48);
   }
   bake(root);
-  shadow(root, log ? 1.7 : 1.15, 0.86);
-  return { root, width: log ? 1.5 : 1 };
+  shadow(carrier, log ? 1.72 : 1.12, 0.83);
+  return { root: carrier, model: root };
 }
-const obstacles = Array.from({ length: 6 }, (_, i) => barrier(i % 2 === 0));
+const obstacles = race.objects.map(barrier);
+let stridePhase = 0;
 const start = el("#start"),
   score = el("#score"),
   stick = el("#stick"),
   pause = el("#pause");
 const clamp = (x, limit) => Math.max(-limit, Math.min(limit, x));
 let mode = "intro",
-  distance = 0,
   time = 0,
-  slow = 0,
   best = 0,
   steer = 0,
   drag = null,
@@ -650,18 +835,18 @@ try {
   best = Number(localStorage.bunnyBest) || 0;
 } catch {}
 el("#best").textContent = best + " m";
-function tone(hz, end) {
+function tone(hz, end, duration = 0.23) {
   if (!audio || !sound) return;
   const osc = audio.createOscillator(),
     volume = audio.createGain(),
     t = audio.currentTime;
   osc.frequency.setValueAtTime(hz, t);
-  osc.frequency.exponentialRampToValueAtTime(end, t + 0.23);
+  osc.frequency.exponentialRampToValueAtTime(end, t + duration);
   volume.gain.setValueAtTime(0.1, t);
-  volume.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+  volume.gain.exponentialRampToValueAtTime(0.0001, t + duration + 0.07);
   osc.connect(volume).connect(audio.destination);
   osc.start();
-  osc.stop(t + 0.33);
+  osc.stop(t + duration + 0.08);
 }
 function resize() {
   const aspect = innerWidth / innerHeight;
@@ -669,7 +854,8 @@ function resize() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5, pixelBudget));
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = aspect;
-  camera.fov = mode === "intro" ? 48 : aspect < 0.8 ? 68 : 54;
+  camera.fov =
+    mode === "intro" ? 48 : race.catcher ? 43 : aspect < 0.8 ? 63 : 49;
   camera.updateProjectionMatrix();
   if (mode === "paused" || mode === "over") renderer.render(scene, camera);
 }
@@ -681,34 +867,25 @@ camera.rotation.order = "YXZ";
 camera.rotation.x = -0.009;
 pack.forEach((a, i) => {
   a.root.position.set(
-    [-1.12, 1.12, -2.64, 2.64, 0][i],
+    [-1.19, 1.16, -2.64, 2.64, -0.5, 0.83][i],
     0,
-    [-1.87, -2.42, -3.8, -4.4, -6][i],
+    [-2.19, -2.54, -3.77, -4.4, -6, -7.4][i],
   );
   a.root.rotation.y = -a.root.position.x * 0.18;
 });
 obstacles.forEach((o) => (o.root.visible = false));
-function place(o, z, x = random(-4, 4)) {
-  o.hit = false;
-  o.root.visible = true;
-  o.root.position.set(x, 0, z);
-}
+
 function play() {
   if (!audio && window.AudioContext) audio = new AudioContext();
   audio?.resume();
   if (mode !== "paused") {
-    distance = time = slow = 0;
+    time = stridePhase = 0;
     score.textContent = "0 m";
-    bunny.root.position.set(0, 0, 0);
-    bunny.root.rotation.set(0, Math.PI, 0);
     resetChase();
-    obstacles.forEach((o, i) =>
-      place(o, -22 - i * 16, i === 0 ? 3.51 : i === 1 ? 0 : undefined),
-    );
   }
   mode = "running";
   resize();
-  warning.hidden = !attacker;
+
   el("main").hidden = true;
   pause.hidden = score.hidden = false;
   drum(0.3);
@@ -722,19 +899,24 @@ function release() {
 function stop(caught) {
   mode = caught ? "over" : "paused";
   release();
-  warning.hidden = true;
+
   keys.clear();
   if (caught) {
-    best = Math.max(best, Math.floor(distance));
+    rush(0.1, 0.82, 5400, 800);
+    score.textContent = Math.floor(race.distance) + " m";
+    best = Math.max(best, Math.floor(race.distance));
     el("#best").textContent = best + " m";
     try {
       localStorage.bunnyBest = best;
     } catch {}
-    rush(0.79, 0.65, 395, 67);
   }
   pause.hidden = score.hidden = el("h1").hidden = true;
   el("main").hidden = el("section").hidden = false;
-  el("strong").textContent = caught ? "호랑이에게 잡혔어요!" : "잠시 쉬는 중";
+  el("strong").textContent = caught ? "결국 잡혔다!" : "잠시 쉬는 중";
+  el("section").classList.toggle("photo", caught);
+  el("#falls").textContent = caught
+    ? "호랑이 체면 손상 " + race.falls + "회"
+    : "";
   el("#result").textContent = score.textContent;
   start.textContent = caught ? "다시 달리기" : "계속 달리기";
 }
@@ -782,50 +964,7 @@ canvas.onpointermove = (e) => {
 canvas.onlostpointercapture = (e) => {
   if (drag?.id === e.pointerId) release();
 };
-function hits(o, p, radius) {
-  return (
-    Math.abs(p.x - o.root.position.x) < o.width + radius &&
-    Math.abs(p.z - o.root.position.z) < 0.58 + radius
-  );
-}
-let velocity = 0,
-  stridePhase = 0,
-  impact = 0,
-  delay = 0,
-  attacker = null,
-  breath = 0;
-const warning = el("#warning"),
-  danger = el("#danger");
-const zone = new T.Mesh(
-  new T.PlaneGeometry(1.86, 4.4),
-  new T.MeshBasicMaterial({
-    color: 0xff4316,
-    opacity: 0.37,
-    transparent: true,
-    depthWrite: false,
-  }),
-);
-zone.rotation.x = -Math.PI / 2;
-zone.visible = false;
-scene.add(zone);
-const lanes = [-3.06, -1.65, 0, 1.65, 3.06];
-const trailing = [3.55, 2.84, 4.65, 3.22, 3.84];
-function resetChase() {
-  velocity = stridePhase = impact = breath = 0;
-  for (const mote of dust) mote.age = 1;
-  delay = 1.35;
-  attacker = null;
-  zone.visible = false;
-  danger.style.opacity = 0;
-  warning.hidden = true;
-  for (const [i, a] of pack.entries()) {
-    a.root.position.set(lanes[i], 0, trailing[i]);
-    a.root.rotation.set(0, Math.PI, 0);
-    a.fall = a.leap = a.crouch = 0;
-  }
-  camera.position.set(0, 3.6, 7.56);
-  camera.rotation.set(-0.255, 0, 0);
-}
+
 // Shape short gusts and snarls from the same noise buffer.
 let noise;
 function rush(duration, volume, startHz, endHz) {
@@ -864,195 +1003,160 @@ function drum(volume) {
   osc.start();
   osc.stop(t + 0.19);
 }
-function finishAttack() {
-  zone.visible = false;
-  warning.hidden = true;
-  attacker = null;
-  delay = Math.max(0.75, 1.57 - distance / 505) + random(0, 0.65);
-}
-function charge(a, p) {
-  const t = a.root.position;
-  const windup =
-    Math.max(0.48, 0.79 - distance / 1800) + Math.max(0, 0.19 - distance / 640);
-  attacker = { a, x: p.x, remaining: windup, windup, startX: t.x, startZ: t.z };
-  zone.visible = true;
-  zone.position.set(p.x, 0.029, 1.32);
-  warning.textContent =
-    p.x > 2.3
-      ? "← 왼쪽으로 피해요!"
-      : p.x < -2.3
-        ? "오른쪽으로 피해요! →"
-        : "←  덮친다!  →";
-  warning.hidden = false;
-  drum(0.4);
-}
-// Commit to a fixed target so a last-second swerve can beat a faster tiger.
-function pounce(a, p, dt) {
-  const t = a.root.position,
-    attack = attacker;
-  const before = attack.remaining;
-  attack.remaining -= dt;
-  if (before > 0.27 && attack.remaining <= 0.27) drum(0.56);
-  if (attack.remaining > 0) {
-    const k = 1 - attack.remaining / attack.windup;
-    a.crouch = k;
-    t.x = mix(attack.startX, attack.x, k);
-    t.z = mix(attack.startZ, 2.81, k);
-    a.root.rotation.y =
-      Math.PI + Math.atan2(attack.startX - attack.x, attack.startZ);
-    zone.material.opacity = 0.23 + 0.28 * k;
-    return;
+function resetChase() {
+  race = newRun();
+  for (const mote of dust) mote.age = 1;
+  for (const a of pack) {
+    a.stand = a.reach = a.flop = 0;
+    a.coat.opacity = 1;
+    a.pivot.scale.y = 1;
   }
-  if (before > 0) rush(0.39, 0.42, 760, 115);
-  const reach = Math.min(1, -attack.remaining / 0.48);
-  a.crouch = 0;
-  a.leap = Math.sin(reach * Math.PI);
-  a.root.rotation.y = Math.PI;
-  t.set(attack.x, a.leap * 0.55, mix(2.81, -0.85, reach));
-  if (t.z < 1.03 && t.z > -0.43 && Math.abs(p.x - t.x) < 0.89) {
-    finishAttack();
-    stop(true);
-  } else if (reach >= 1) {
-    if (Math.abs(t.x - p.x) < 2.3) {
-      breath = 0.23;
-      rush(0.26, 0.23, 240, 1450);
+  camera.position.set(0, 6.46, 12.15);
+  camera.rotation.set(-0.427, 0, 0);
+  for (const prop of obstacles) prop.root.visible = true;
+  updateProps();
+}
+function updateProps() {
+  race.objects.forEach((o, i) => {
+    const prop = obstacles[i];
+    // Sink props that would get between the lens and the finish photo.
+    const inFront = o.z > -0.75 && o.z < 5 && Math.abs(o.x - race.rabbit.x) < 5;
+    const sink = inFront ? Math.min(1, race.finishTime * 2.6) : 0;
+    prop.root.position.set(o.x, -sink * 1.8, o.z);
+    if (o.type === "cap") {
+      const spring = Math.sin(o.squash * 26) * o.squash;
+      prop.model.scale.set(1 - spring * 0.6, 1 + spring, 1 - spring * 0.6);
     }
-    a.leap = 0;
-    a.fall = 0.96;
-    finishAttack();
+  });
+}
+
+let lastBoing = 0;
+function playHit(effect) {
+  if (!sound || !audio) return;
+  switch (effect) {
+    case "gasp":
+      rush(0.28, 0.26, 450, 1150);
+      break;
+    case "caught":
+      rush(0.54, 0.48, 510, 64);
+      tone(285, 59, 0.62);
+      break;
+    case "bump":
+      drum(0.62);
+      tone(180, 73, 0.28);
+      break;
+    case "spring":
+      tone(126, 1420, 0.47);
+      break;
+    case "thud":
+      drum(0.12);
+      break;
+    case "trip":
+      if (audio.currentTime - lastBoing < 0.105) return;
+      lastBoing = audio.currentTime;
+      tone(random(360, 730), random(75, 155), random(0.12, 0.26));
+      drum(0.22);
+      break;
   }
 }
-function pursue(dt, p, advance) {
-  delay -= dt;
-  let closest = null,
-    range = Infinity;
-  for (const [i, a] of pack.entries()) {
-    const t = a.root.position;
-    if (a.fall > 0) {
-      a.fall = Math.max(0, a.fall - dt);
-      t.z = Math.min(7.6, t.z + advance * 0.69);
-      t.y = Math.sin(a.fall * Math.PI) * 0.87;
-      a.root.rotation.x = -a.fall * tau;
-      continue;
-    }
-    if (attacker?.a === a) {
-      pounce(a, p, dt);
-      if (mode !== "running") return;
-    } else {
-      const flank = lanes[i] + 0.38 * Math.sin(time * 2.45 + i);
-      const target = clamp(p.x, 2.45) + flank;
-      const lateral = clamp((target - t.x) * 3.7, 6);
-      t.x += lateral * dt;
-      a.root.rotation.y = Math.PI - lateral * 0.091;
-      const gap = trailing[i] + 0.48 * Math.sin(time * 2.9 + i * 4);
-      const drag = Math.min(1.68, Math.abs(target - t.x) * 0.51);
-      // Keep the rabbit's silhouette clear between lunges.
-      const spacing = Math.abs(p.x - t.x) < 1.03 ? 4.42 : gap;
-      t.z +=
-        clamp((spacing + drag - (slow > 0 ? 0.77 : 0) - t.z) * 2.74, 7) * dt;
-    }
-    if (obstacles.some((o) => hits(o, t, 0.31))) {
-      if (attacker?.a === a) finishAttack();
-      a.crouch = a.leap = 0;
-      a.fall = 1;
-      drum(0.18);
-      continue;
-    }
-    const gap = Math.hypot(t.x - p.x, t.z);
-    if (gap < range && t.z < 5.2) {
-      range = gap;
-      closest = a;
-    }
-  }
-  if (!attacker && delay <= 0 && closest) charge(closest, p);
-}
-function runSpeed() {
-  return 13.6 + Math.min(8, distance / 92);
-}
-function run(dt) {
+function playStep(dt) {
   const move =
     steer ||
     Number(keys.has("ArrowRight") || keys.has("KeyD")) -
       Number(keys.has("ArrowLeft") || keys.has("KeyA"));
-  const p = bunny.root.position;
-  velocity = mix(velocity, move * 9.45, 1 - Math.exp(-18 * dt));
-  p.x = clamp(p.x + velocity * dt, 4.63);
-  if (Math.abs(p.x) >= 4.63) velocity = 0;
-  bunny.root.rotation.y = Math.PI - 0.062 * velocity;
-  const speed = runSpeed();
-  slow = Math.max(0, slow - dt);
-  impact = Math.max(0, impact - dt);
-  const advance = dt * speed * (slow > 0 ? 0.43 : 1);
-  distance += advance;
-  if (Math.floor(distance) !== Math.floor(distance - advance))
-    score.textContent = Math.floor(distance) + " m";
-  for (const o of obstacles) {
-    o.root.position.z += advance;
-    if (o.root.position.z > 11) place(o, o.root.position.z - 96);
-    if (!o.hit && hits(o, p, 0.21)) {
-      o.hit = true;
-      slow = 0.56;
-      impact = 0.31;
-      delay = Math.min(0.16, delay);
-      drum(0.61);
+  race.closeCall = Math.max(0, race.closeCall - dt);
+  const step = race.closeCall > 0 ? dt * 0.58 : dt;
+  const oldPhase = stridePhase;
+  stepRun(race, move, step, playHit);
+  time = race.time;
+  stridePhase = (race.distance / 5.35) % 1;
+  if (!race.catcher && race.rabbit.y < 0.04) {
+    if (oldPhase < 0.57 && stridePhase >= 0.57) drum(0.063);
+    if (oldPhase > stridePhase) {
+      drum(0.1);
+      rush(0.13, 0.064, 2200, 290);
+      kickDust();
     }
   }
-  const oldPhase = stridePhase;
-  stridePhase = (stridePhase + advance / 5.65) % 1;
-  if (oldPhase < 0.57 && stridePhase >= 0.57) drum(0.063);
-  if (oldPhase > stridePhase) {
-    drum(0.1);
-    rush(0.13, 0.064, 2200, 290);
-    kickDust();
-  }
-  bunny.root.position.y = impact
-    ? Math.sin((Math.PI * impact) / 0.31) * 0.81
-    : 0;
-  bunny.root.rotation.z = impact ? Math.sin(impact * 23) * 0.21 : 0;
-  pursue(dt, p, advance);
+  if (race.finishTime >= 1.19) stop(true);
 }
-function follow(dt) {
-  const p = bunny.root.position;
-  const speed = runSpeed();
-  const threat = attacker ? 1 : impact > 0 ? 0.72 : 0;
-  const pulse = Number(danger.style.opacity) || 0;
-  danger.style.opacity = mix(pulse, threat, 1 - Math.exp(-9 * dt));
-  const focus = 1 - Math.exp(-7 * dt);
-  const portrait = camera.aspect < 0.8;
-  const yawLag = portrait ? 0.96 : 0.84;
-  const swing = portrait ? 0.77 : 1.42;
-  camera.position.x = mix(
-    camera.position.x,
-    p.x * yawLag + swing,
-    1 - Math.exp(-11 * dt),
-  );
-  camera.position.y = mix(
-    camera.position.y,
-    (portrait ? 3.47 : 3.04) +
-      0.029 * Math.cos(stridePhase * tau) +
-      impact * 0.32 * Math.sin(time * 76),
-    focus,
-  );
-  camera.position.z = mix(
-    camera.position.z,
-    (portrait ? 6.28 : 6.75) + threat * 0.53,
-    focus,
-  );
-  camera.rotation.x = mix(
-    camera.rotation.x,
-    (portrait ? -0.256 : -0.219) + impact * 0.052 * Math.cos(time * 71),
-    focus,
-  );
 
-  camera.rotation.y = mix(camera.rotation.y, Math.atan(swing / 6.9), focus);
-  camera.rotation.z = mix(camera.rotation.z, velocity * 0.0042, focus);
-  camera.fov = mix(
-    camera.fov,
-    (portrait ? 64 : 48) + (speed - 13.6) * 0.86 + threat * 6,
-    focus,
-  );
+function follow(dt) {
+  const b = race.rabbit;
+  const portrait = camera.aspect < 0.8;
+  const focus = 1 - Math.exp(-7 * dt);
+  if (race.catcher) {
+    // Keep the final scrum in frame while the pack piles onto it.
+    const side = race.side;
+    camera.position.x = mix(camera.position.x, b.x + side * 3.34, focus);
+    camera.position.y = mix(camera.position.y, 2.34, focus);
+    camera.position.z = mix(camera.position.z, 4.73, focus);
+    camera.lookAt(b.x, b.y + (portrait ? 0.85 : 1.08), 0);
+    camera.fov = mix(camera.fov, 43, focus);
+  } else {
+    const h = portrait ? 6.46 : 5.61;
+    const z = portrait ? 12.16 : 10.82;
+    const shake = race.smash;
+    camera.position.x = mix(
+      camera.position.x,
+      b.x * 0.92,
+      1 - Math.exp(-8.2 * dt),
+    );
+    camera.position.y = mix(
+      camera.position.y,
+      h + b.y * 0.55 + shake * 0.44 * Math.sin(time * 78),
+      focus,
+    );
+    camera.position.z = mix(camera.position.z, z + race.boost * 0.47, focus);
+    camera.rotation.x = mix(
+      camera.rotation.x,
+      (portrait ? -0.427 : -0.39) +
+        b.y * 0.034 +
+        shake * 0.056 * Math.cos(time * 67),
+      focus,
+    );
+    camera.rotation.y = mix(camera.rotation.y, -b.x * 0.014, focus);
+    camera.rotation.z = mix(camera.rotation.z, b.vx * 0.005, focus);
+    camera.fov = mix(
+      camera.fov,
+      (portrait ? 63 : 49) + (race.speed - 12) * 0.82,
+      focus,
+    );
+  }
   camera.updateProjectionMatrix();
 }
+
+function showChase(dt) {
+  const b = race.rabbit;
+  follow(dt);
+  const turn = clamp(b.vx / 9.7, 1);
+  const photo = Math.max(0, Math.min(1, (race.finishTime - 0.51) * 4.8));
+  const height = Math.min(1, b.y * 1.6);
+  const yaw = race.catcher
+    ? photo * (race.side * 0.61 - Math.PI)
+    : -0.65 * turn;
+  placeActor(bunny, b, yaw);
+  const phase = (stridePhase + photo * (0.91 - stridePhase)) % 1;
+  bound(bunny, phase, turn, height);
+  if (height > 0) {
+    bunny.contact.material.opacity = 0.21 / (1 + b.y * 1.2);
+    bunny.ears.forEach(
+      (ear, i) => (ear.rotation.z += height * (i ? -0.72 : 0.72)),
+    );
+  }
+  if (photo) {
+    bunny.pivot.rotation.x -= 0.84 * photo;
+    bunny.pivot.position.y += 0.34 * photo;
+    bunny.head.rotation.x = 0.71 * photo;
+    bunny.ears.forEach((ear, i) => {
+      ear.rotation.x = mix(ear.rotation.x, 0.28, photo);
+      ear.rotation.z = mix(ear.rotation.z, i ? -0.69 : 0.69, photo);
+    });
+  }
+  posePack(dt, photo);
+  updateProps();
+}
+
 // Keep the dust pool fixed-size even on very long runs.
 const dirt = new T.InstancedMesh(
   rock,
@@ -1098,16 +1202,13 @@ function scatter(dt) {
 }
 let last = performance.now();
 function frame(now) {
-  const elapsed = Math.min(0.1, (now - last) / 1000);
+  const elapsed = Math.max(0, Math.min(0.1, (now - last) / 1000));
   last = now;
   if (mode === "intro" || mode === "running") {
     let remaining = elapsed;
     while (remaining > 0 && mode === "running") {
       const step = Math.min(1 / 90, remaining);
-      breath = Math.max(0, breath - step);
-      const dt = step * (breath > 0 ? 0.52 : 1);
-      time += dt;
-      run(dt);
+      playStep(step);
       remaining -= step;
     }
     if (mode === "intro") {
@@ -1115,19 +1216,23 @@ function frame(now) {
       const previous = stridePhase;
       stridePhase = (time * 1.27) % 1;
       if (previous > stridePhase) kickDust();
-    } else follow(elapsed);
+      bound(bunny, stridePhase, 0);
+      pack.forEach((a, i) => {
+        const phase = time * 11 + i * 2.5;
+        const trip = (time + 1.76 * i) % 5;
+        const flight = i % 2 === 0 && trip > 3.94 ? (trip - 3.94) / 1.06 : 0;
+        const stumble = 4 * flight * (1 - flight);
+        a.pivot.position.y = 0.68 + stumble * 1.73;
+        a.pivot.rotation.x = flight * tau;
+        a.pivot.rotation.z = stumble * 0.56;
+        gallop(a, phase, i === 1 || i === 3 ? 0.86 : 0, 0, stumble);
+      });
+    } else {
+      showChase(elapsed);
+      if (!race.catcher) score.textContent = Math.floor(race.distance) + " m";
+    }
     scatter(elapsed);
-    bound(bunny, stridePhase, velocity / 9.45);
-    pack.forEach((a, i) => {
-      a.root.visible = a.root.position.z < camera.position.z - 0.31;
-      gallop(
-        a,
-        time * (mode === "intro" ? 8 : 13) + i * 2.5,
-        a.crouch || 0,
-        a.leap || 0,
-      );
-    });
-    const travel = mode === "intro" ? -time * 5.6 : distance;
+    const travel = mode === "intro" ? -time * 5.6 : race.distance;
     strips.forEach(
       (g, i) => (g.position.z = (((travel % 24) + 24) % 24) + 8 - i * 24),
     );

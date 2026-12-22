@@ -7,12 +7,10 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
     <title>Runny Bunny · 달려라 토끼!</title>
-    <link rel="stylesheet" href="style.css?v=2" />
+    <link rel="stylesheet" href="style.css?v=3" />
   </head>
   <body>
     <canvas aria-label="호랑이를 피해 달리는 토끼"></canvas>
-    <div id="danger"></div>
-    <div id="warning" hidden></div>
     <header>
       <div id="record">
         <svg viewBox="0 0 24 24">
@@ -47,6 +45,7 @@
       <section hidden>
         <strong></strong>
         <div id="result"></div>
+        <div id="falls"></div>
       </section>
       <footer>
         <button id="start">달리기 시작</button>
@@ -54,6 +53,6 @@
       </footer>
     </main>
     <div id="stick" hidden><i></i></div>
-    <script type="module" src="game.js?v=2"></script>
+    <script type="module" src="game.js?v=3"></script>
   </body>
 </html>

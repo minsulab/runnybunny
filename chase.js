@@ -1,0 +1,404 @@
+// Metres in a frame following the rabbit. Positive z is behind it.
+// Only the rabbit can steer freely. Tigers have to brake before turning.
+const gravity = 23;
+const edge = 5.55;
+const between = (min, max) => min + Math.random() * (max - min);
+const sign = () => (Math.random() < 0.5 ? -1 : 1);
+const limit = (v, max) => Math.max(-max, Math.min(max, v));
+const approach = (from, to, step) => from + limit(to - from, step);
+
+function body(x, z) {
+  return {
+    x,
+    y: 0,
+    z,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    pitch: 0,
+    roll: 0,
+    spin: 0,
+    twist: 0,
+  };
+}
+
+function tiger(i) {
+  const side = i % 2 ? 1 : -1;
+  return {
+    ...body(side * (1.22 + (i % 3) * 0.76), 3.8 + i * 0.81),
+    side,
+    pace: between(1.15, 2.2),
+    grip: between(9, 18),
+    aim: between(-0.12, 0.34),
+    phase: between(0, Math.PI * 2),
+    state: "chase",
+    timer: 0,
+    grace: between(2.5, 3.85),
+    yaw: 0,
+  };
+}
+
+const props = {
+  log: { width: 1.58, height: 0.74 },
+  stone: { width: 0.94, height: 1.14 },
+  cap: { width: 1.04, height: 0.82 },
+};
+function obstacle(type, x, z) {
+  return { type, ...props[type], x, z, squash: 0, hit: false };
+}
+
+export function newRun() {
+  const objects = [
+    obstacle("log", -2.48, -12),
+    obstacle("cap", 0.58, -23),
+    obstacle("stone", -3.5, -32),
+    obstacle("log", 2.12, -43),
+    obstacle("stone", -2.6, -53),
+    obstacle("cap", 2.86, -61),
+    obstacle("log", between(-4, 4), -73),
+    obstacle("stone", between(-4, 4), -81),
+  ];
+  return {
+    rabbit: body(0, 0),
+    tigers: Array.from({ length: 6 }, (_, i) => tiger(i)),
+    objects,
+    distance: 0,
+    time: 0,
+    speed: 12,
+    slow: 0,
+    boost: 0,
+    smash: 0,
+    closeCall: 0,
+    falls: 0,
+    catcher: null,
+    finishTime: 0,
+  };
+}
+
+// A ballistic arc can end in several diminishing skips along the ground.
+function fly(b, dt) {
+  b.y += b.vy * dt - 0.5 * gravity * dt * dt;
+  b.vy -= gravity * dt;
+  b.pitch += b.spin * dt;
+  b.roll += b.twist * dt;
+  if (b.y > 0) return false;
+  b.y = 0;
+  if (b.vy < -5) {
+    b.vy *= -0.32;
+    b.twist *= -0.6;
+    b.spin *= 0.65;
+  } else b.vy = 0;
+  return true;
+}
+function straighten(b, dt) {
+  b.pitch = approach(
+    Math.atan2(Math.sin(b.pitch), Math.cos(b.pitch)),
+    0,
+    dt * 13,
+  );
+  b.roll = approach(Math.atan2(Math.sin(b.roll), Math.cos(b.roll)), 0, dt * 13);
+}
+
+function trip(run, t, side, lift, sound) {
+  t.state = "tumble";
+  t.timer = 0;
+  t.vy = lift;
+  t.vx = side * between(2.4, 5.4) + t.vx * 0.28;
+  t.vz = between(-3.8, 1.5);
+  t.spin = between(6, 13);
+  t.twist = side * between(4, 9);
+  t.grace = 0.19;
+  run.falls++;
+  sound("trip");
+}
+
+function bounceRabbit(run, o, sound) {
+  const b = run.rabbit;
+  const spring = o.type === "cap";
+  const direction = Math.sign(b.x - o.x) || sign();
+  b.vy = spring ? 14.1 : o.type === "log" ? 8.3 : 9.8;
+  b.vx += direction * (spring ? 1.5 : 5);
+  b.spin = spring ? 9.2 : between(-6, 4);
+  b.twist = direction * (spring ? 4.9 : between(5, 9));
+  run.slow = spring ? 0 : 0.62;
+  run.boost = spring ? 0.85 : 0;
+  run.smash = 0.22;
+  sound(spring ? "spring" : "bump");
+}
+
+function touches(o, b, radius) {
+  return (
+    b.y < o.height &&
+    Math.abs(b.z - o.z) < 0.54 + radius &&
+    Math.abs(b.x - o.x) < o.width + radius
+  );
+}
+
+function moveProps(run, travel, dt, sound) {
+  for (const o of run.objects) {
+    o.z += travel;
+    o.squash = Math.max(0, o.squash - dt);
+    if (o.z > 15) {
+      const last = run.objects.reduce((a, b) => (a.z < b.z ? a : b));
+      o.z = last.z - between(7.5, 13.8);
+      o.x = between(-4.85, 4.85);
+      o.hit = false;
+    }
+    if (!o.hit && touches(o, run.rabbit, 0.22)) {
+      o.hit = true;
+      o.squash = 0.4;
+      bounceRabbit(run, o, sound);
+    }
+  }
+}
+
+function sprint(run, t, dt, sound) {
+  const b = run.rabbit;
+  const urgency = Math.min(1, run.distance / 475);
+  const sway = Math.sin(run.time * 2.7 + t.phase);
+  const aim =
+    b.x +
+    limit(b.vx * t.aim, 1.45) +
+    t.side * (t.z > 3 ? 1.18 : 0.91) +
+    sway * 0.64;
+  const dx = aim - t.x;
+  t.vx = approach(t.vx, limit(dx * 3.5, 7.3), t.grip * dt);
+  t.yaw = approach(t.yaw, -t.vx * 0.09, dt * 4.2);
+  const catchup = Math.max(0, t.z - 5) * 0.92;
+  const loss = Math.min(1.95, Math.abs(dx) * 0.48 + t.vx * t.vx * 0.015);
+  const speed = t.pace + urgency * 2.3 + catchup + sway * 0.81 - loss;
+  t.vz = approach(t.vz, Math.max(-8, -speed) + run.speed - run.cruise, dt * 11);
+
+  // The front paws come up before takeoff. Momentum fixes the direction
+  // of the dive, even when the target turns or launches into the air.
+  if (
+    run.time > 2.35 &&
+    t.z > 1 &&
+    t.z < 2.95 + urgency * 0.62 &&
+    t.grace <= 0 &&
+    Math.abs(t.x - b.x) < 2.68
+  ) {
+    t.state = "reach";
+    t.timer = between(0.24, 0.52);
+    t.vz = -0.55;
+    t.vx *= 0.54;
+    t.yaw = Math.atan2(t.x - b.x, Math.max(1, t.z));
+    sound("gasp");
+  } else if (t.z < 1.52) {
+    t.vz = 2.25;
+  }
+}
+
+function dive(run, t, dt, sound) {
+  const b = run.rabbit;
+  if (t.state === "reach") {
+    if (t.timer <= 0) {
+      const duration = between(0.37, 0.55);
+      t.state = "dive";
+      t.vx = limit(
+        (b.x - t.x + b.vx * t.aim) / duration +
+          t.vx * 0.29 +
+          between(-0.55, 0.55),
+        8.4,
+      );
+      t.vz = -(t.z + 0.21) / duration;
+      t.vy = between(3.5, 5);
+      t.yaw = Math.atan2(-t.vx, -t.vz);
+      t.timer = 0;
+    }
+    return;
+  }
+  t.y = Math.max(0, t.y + t.vy * dt);
+  t.vy -= gravity * dt;
+  if (
+    t.z < 0.88 &&
+    t.z > -0.42 &&
+    Math.abs(t.x - b.x) < 0.72 &&
+    b.y < t.y + 0.82
+  ) {
+    run.catcher = t;
+    run.finishTime = 0;
+    b.vy = 5.2;
+    b.vx = t.vx * 0.45;
+    b.twist = sign() * 6;
+    b.spin = 8;
+    run.side = b.x > 0 ? -1 : 1;
+    sound("caught");
+  } else if (t.y === 0 && t.vy < 0) {
+    if (Math.abs(t.x - b.x) < 1.6) run.closeCall = 0.22;
+    trip(run, t, Math.sign(t.vx) || sign(), between(3.3, 7.8), sound);
+    t.vz = -between(3.2, 6.5);
+  }
+}
+
+function tumble(t, dt, sound) {
+  if (fly(t, dt)) {
+    if (t.vy > 0) sound("thud");
+    else {
+      t.state = "skid";
+      t.timer = between(0.23, 0.49);
+    }
+  }
+  t.vz += dt * 7.7;
+  t.yaw += t.twist * dt * 0.46;
+  t.vx *= Math.exp(-dt * 0.9);
+}
+function slide(t, dt) {
+  t.vz = approach(t.vz, 10, dt * 20);
+  t.vx *= Math.exp(-dt * 6);
+  if (t.timer < 0.2) {
+    straighten(t, dt);
+    t.yaw = approach(Math.atan2(Math.sin(t.yaw), Math.cos(t.yaw)), 0, dt * 16);
+  }
+  if (t.timer <= 0) {
+    t.pitch = t.roll = t.yaw = 0;
+    t.state = "chase";
+    t.grace = 0.42;
+    t.vz = 0;
+  }
+}
+
+function moveTiger(run, t, dt, sound) {
+  t.timer -= dt;
+  t.grace -= dt;
+  switch (t.state) {
+    case "tumble":
+      tumble(t, dt, sound);
+      break;
+    case "skid":
+      slide(t, dt);
+      break;
+    case "chase":
+      sprint(run, t, dt, sound);
+      break;
+    default:
+      dive(run, t, dt, sound);
+  }
+  if (run.catcher) return;
+  t.x += t.vx * dt;
+  t.z = Math.min(11, t.z + t.vz * dt);
+  if (Math.abs(t.x) > edge + 0.38) {
+    t.x = limit(t.x, edge + 0.38);
+    if (t.state === "dive" || (t.state === "chase" && Math.abs(t.vx) > 5.9)) {
+      trip(run, t, -Math.sign(t.x), 8, sound);
+    } else t.vx *= -0.7;
+  }
+  if (t.state === "tumble" || t.state === "skid") return;
+  for (const o of run.objects) {
+    if (!touches(o, t, 0.32)) continue;
+    const spring = o.type === "cap";
+    trip(
+      run,
+      t,
+      Math.sign(t.x - o.x) || sign(),
+      spring ? 14.3 : between(7.1, 11.4),
+      sound,
+    );
+    o.squash = 0.4;
+    if (spring) sound("spring");
+    break;
+  }
+}
+
+// Separate jostling runners. A lunging or tumbling body can bowl over
+// another runner, which can in turn knock out the next one in the pack.
+function collide(run, a, b, sound) {
+  const dx = b.x - a.x,
+    dz = b.z - a.z;
+  if (Math.abs(dx) > 1.04 || Math.abs(dz) > 1.04 || Math.abs(a.y - b.y) > 0.95)
+    return;
+  const distance = Math.hypot(dx, dz);
+  if (distance >= 1.04 || distance === 0) return;
+  const nx = dx / distance,
+    nz = dz / distance;
+  const closing = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
+  const push = (1.04 - distance) * 0.5;
+  a.x -= nx * push;
+  a.z -= nz * push;
+  b.x += nx * push;
+  b.z += nz * push;
+  if (closing <= 0) return;
+  const impulse = closing * 0.66;
+  a.vx -= nx * impulse;
+  b.vx += nx * impulse;
+  a.vz -= nz * impulse;
+  b.vz += nz * impulse;
+  const hit =
+    closing > 7.6 ||
+    ((a.state !== "chase" || b.state !== "chase") && closing > 3.1);
+  if (!hit) return;
+  const side = Math.sign(dx) || sign();
+  if (a.grace <= 0 && a.state !== "tumble" && a.state !== "skid")
+    trip(run, a, -side, between(6, 9.6), sound);
+  if (b.grace <= 0 && b.state !== "tumble" && b.state !== "skid")
+    trip(run, b, side, between(6, 9.6), sound);
+}
+
+function pileup(run, dt, sound) {
+  run.finishTime += dt;
+  const b = run.rabbit,
+    t = run.catcher;
+  if (b.y > 0 || b.vy > 0) fly(b, dt);
+  b.x = limit(b.x + b.vx * dt, edge);
+  b.vx *= Math.exp(-dt * 3);
+  t.y = b.y;
+  // After the roll they sit bolt upright for the finish photo.
+  if (run.finishTime > 0.51) {
+    straighten(b, dt);
+    const yaw = run.side * 0.61;
+    t.yaw +=
+      Math.atan2(
+        Math.sin(yaw - Math.PI - t.yaw),
+        Math.cos(yaw - Math.PI - t.yaw),
+      ) * Math.min(1, dt * 16);
+    t.x = approach(t.x, b.x - 0.67 * Math.sin(yaw), dt * 5);
+    t.z = approach(t.z, -0.67 * Math.cos(yaw), dt * 5);
+  } else {
+    t.yaw += dt * 3;
+    t.x = b.x + 0.59 * Math.sin(b.roll);
+    t.z = 0.64 * Math.cos(b.pitch);
+  }
+  t.pitch = b.pitch;
+  t.roll = b.roll;
+  for (const other of run.tigers) {
+    if (other === t) continue;
+    if (other.state === "tumble") tumble(other, dt, sound);
+    else if (other.state !== "skid" && other.z < 1.6)
+      trip(run, other, Math.sign(other.x - b.x) || sign(), 8, sound);
+    other.z +=
+      other.state === "chase" || other.state === "reach"
+        ? -dt * 6
+        : other.vz * dt;
+    other.x += other.vx * dt;
+  }
+}
+
+export function stepRun(run, move, dt, sound) {
+  run.time += dt;
+  if (run.catcher) {
+    pileup(run, dt, sound);
+    return;
+  }
+  const b = run.rabbit;
+  run.cruise = 12 + Math.min(6, run.distance / 98);
+  run.slow = Math.max(0, run.slow - dt);
+  run.boost = Math.max(0, run.boost - dt);
+  run.smash = Math.max(0, run.smash - dt);
+  run.speed = run.cruise + run.boost * 4 - run.slow * 6;
+  const travel = run.speed * dt;
+  run.distance += travel;
+  if (b.y > 0 || b.vy > 0) {
+    if (fly(b, dt)) sound("thud");
+  } else straighten(b, dt);
+  b.vx = approach(b.vx, move * 9.7, (b.y > 0.1 ? 25 : 65) * dt);
+  b.x = limit(b.x + b.vx * dt, edge);
+  if (Math.abs(b.x) >= edge) b.vx *= -0.21;
+  moveProps(run, travel, dt, sound);
+  for (const t of run.tigers) {
+    moveTiger(run, t, dt, sound);
+    if (run.catcher) return;
+  }
+  for (let i = 0; i < run.tigers.length; i++)
+    for (let j = i + 1; j < run.tigers.length; j++)
+      collide(run, run.tigers[i], run.tigers[j], sound);
+}

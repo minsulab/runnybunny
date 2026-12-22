@@ -15,12 +15,12 @@ body {
   color: white;
   background:
     radial-gradient(
-      circle at 59% 25%,
+      circle at 62% 13%,
       #fffbd5 0 3%,
-      #ffdc8c 3.5%,
+      #fff9ca 3.5%,
       transparent 28%
     ),
-    linear-gradient(#6096ad, #ffd79a 36%, #fb8148 50%, #71462b 59%);
+    linear-gradient(#62b9ed, #cef2ff 25%, #ffedb7 52%, #8baa31 64%);
   font:
     900 16px system-ui,
     sans-serif;
@@ -209,8 +209,7 @@ section {
 [hidden] {
   display: none !important;
 }
-body:after,
-#danger {
+body:after {
   content: "";
   position: fixed;
   inset: 0;
@@ -220,35 +219,26 @@ body:after,
     transparent 45%,
     #2411234f 105%
   );
-}
-body:after {
   z-index: 0;
 }
 
-#danger {
-  opacity: 0;
-  background: radial-gradient(ellipse, transparent 44%, #ed2200b8 103%);
+#falls {
+  font-size: clamp(16px, 2.35vh, 24px);
+  margin-top: 12px;
+  font-weight: 700;
 }
-#warning {
-  position: fixed;
-  top: max(17%, 70px);
-  width: 100%;
-  pointer-events: none;
-  text-align: center;
-  font-size: clamp(17px, 2.5vh, 26px);
-  text-shadow: 0 1px 6px #461300;
-  color: white;
-  z-index: 1;
+section.photo {
+  padding-top: 51vh;
+  background: linear-gradient(transparent 36%, #260f1aac 70%);
 }
-#warning:before {
-  content: "";
-  position: absolute;
-  inset: -8px 0;
-  background: linear-gradient(
-    90deg,
-    transparent 10%,
-    #ce3410e3 45% 55%,
-    transparent 90%
-  );
-  z-index: -1;
+@media (min-aspect-ratio: 4/5) {
+  section.photo {
+    padding-top: 30vh;
+    padding-left: 65%;
+    background: linear-gradient(to right, transparent 47%, #260f1ab0);
+    font-size: min(3.6vw, 5vh);
+  }
+  section.photo #falls {
+    font-size: min(2.4vw, 2.9vh);
+  }
 }
