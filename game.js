@@ -1275,7 +1275,8 @@ function stop(caught) {
   el("main").hidden = el("section").hidden = false;
   el("strong").textContent = caught ? "결국 잡혀버렸당.." : "잠시 쉬는 중";
   el("section").classList.toggle("photo", caught);
-  el("#capture").hidden = !caught;
+  el("#actions").hidden = !caught;
+  el("#share span").textContent = "공유하기";
   el("footer p").hidden = caught;
   el("#result").textContent = score.textContent;
   start.textContent = caught ? "다시 달리기" : "계속 달리기";
@@ -1296,7 +1297,7 @@ addEventListener("blur", () => {
   if (mode === "running") stop(false);
 });
 addEventListener("keydown", (e) => {
-  if (e.target === el("#capture")) return;
+  if (el("#actions").contains(e.target)) return;
   if (e.code === "Space" || e.code === "Enter") {
     e.preventDefault();
     if (!e.repeat && mode !== "running") play();
@@ -1307,6 +1308,29 @@ addEventListener("keyup", (e) => keys.delete(e.code));
 const canvas = el("canvas");
 // WebGL discards its back buffer between frames. Redraw the frozen
 // pose just before copying it, then include only the result text.
+let shareNotice;
+el("#share").onclick = async () => {
+  if (mode !== "over") return;
+  const url = el('meta[property="og:url"]').content;
+  const text = `호랑이 7마리를 피해 ${el("#result").textContent} 달렸어! 내 기록에 도전해 봐 🐰`;
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: document.title, text, url });
+      return;
+    } catch (error) {
+      if (error.name === "AbortError") return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    const label = el("#share span");
+    label.textContent = "링크 복사됨";
+    clearTimeout(shareNotice);
+    shareNotice = setTimeout(() => (label.textContent = "공유하기"), 2000);
+  } catch {
+    window.prompt("게임 링크를 복사해 주세요.", url);
+  }
+};
 el("#capture").onclick = () => {
   if (mode !== "over") return;
   const photo = document.createElement("canvas");

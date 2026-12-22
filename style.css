@@ -228,22 +228,29 @@ body:after {
   z-index: 0;
 }
 
-#capture {
+#actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: min(68%, 300px);
+  margin: clamp(8px, 1.5vh, 14px) auto 0;
+}
+#actions button {
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 9px;
-  width: min(68%, 300px);
+  gap: 6px;
+  padding: 0;
   height: clamp(44px, 6vh, 56px);
-  margin: clamp(8px, 1.5vh, 14px) auto 0;
   border-radius: 16px;
   border: 1px solid #ffffff80;
   background: #261a24ad;
-  font-size: 18px;
+  font-size: clamp(14px, 4.4vw, 18px);
+  white-space: nowrap;
 }
-#capture svg {
-  width: 22px;
-  height: 22px;
+#actions svg {
+  width: 1.18em;
+  height: 1.18em;
 }
 section.photo {
   padding-top: min(59dvh, calc(76dvh - 108px));
@@ -270,9 +277,16 @@ section.photo {
     justify-content: center;
     gap: 12px;
   }
-  .photo + footer :is(#start, #capture) {
+  .photo + footer #actions {
     margin: 0;
-    width: 42%;
+    width: min(54%, 300px);
+  }
+  #actions button {
+    font-size: clamp(13px, 2.7vw, 16px);
+  }
+  .photo + footer #start {
+    margin: 0;
+    width: min(38%, 300px);
     min-width: 0;
     padding: 0 4px;
     height: 44px;
