@@ -1,4 +1,4 @@
-import { newRun, stepRun } from "./chase.js?v=8";
+import { clawLead, newRun, stepRun } from "./chase.js?v=9";
 import * as T from "./assets/three.js?v=2";
 let race = newRun();
 const el = (s) => document.querySelector(s);
@@ -234,6 +234,38 @@ function bound(b, phase, turn, spread = 0) {
       (i ? -1 : 1) * (0.39 + 0.15 * Math.sin(angle + i)) + turn * 0.25;
   });
 }
+// Model a fan of three hooked claws once, in the paw's local frame.
+function makeClaws() {
+  const shapes = [];
+  for (const toe of [-1, 0, 1]) {
+    const length = toe === 0 ? 0.56 : 0.46;
+    const claw = new T.ConeGeometry(0.066, length, 8, 5);
+    const pos = claw.attributes.position;
+    const colors = [];
+    for (let i = 0; i < pos.count; i++) {
+      const t = pos.getY(i) / length + 0.5;
+      pos.setXYZ(
+        i,
+        toe * (0.102 + 0.12 * t) - pos.getX(i),
+        -length * t,
+        pos.getZ(i) + 0.14 * t * t,
+      );
+      const color = new T.Color(t < 0.21 ? 0x312439 : 0xfff8dc);
+      color.toArray(colors, colors.length);
+    }
+    claw.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+    shapes.push(claw);
+  }
+  const mesh = new T.Mesh(
+    T.mergeGeometries(shapes),
+    new T.MeshBasicMaterial({ vertexColors: true }),
+  );
+  mesh.position.set(0, -0.65, 0.11);
+  mesh.visible = false;
+  return mesh;
+}
+const clawModel = makeClaws();
+
 function tiger() {
   const root = group(scene),
     body = group(root),
@@ -344,7 +376,10 @@ function tiger() {
           0.036,
           0.159,
         );
-      legs.push({ joint: bake(leg), s, end });
+      bake(leg);
+      const claws = end > 0 ? clawModel.clone() : null;
+      if (claws) leg.add(claws);
+      legs.push({ joint: leg, s, end, claws });
     }
   }
   part(head, ball, ink, 0, -0.055, 0.559, 0.099, 0.055, 0.047);
@@ -504,6 +539,30 @@ function posePack(dt, photo) {
         joint.rotation.z = mix(joint.rotation.z, -s * 0.34, photo);
       }
     } else gallop(a, phase, a.stand, a.reach, a.flop);
+    // Brace both wrists before launch, then keep the claws out through the dive.
+    const extension = race.catcher
+      ? 0
+      : airborne
+        ? 1
+        : reaching
+          ? Math.min(1, Math.max(0, (clawLead - t.timer) / 0.052))
+          : 0;
+    for (const { joint, claws, s } of a.legs) {
+      if (!claws) continue;
+      claws.visible = extension > 0;
+      if (!claws.visible) continue;
+      claws.scale.set(1, 1 - (1 - extension) ** 3, extension);
+      joint.rotation.x = mix(
+        joint.rotation.x,
+        airborne ? -1.65 : -1.22,
+        extension,
+      );
+      joint.rotation.z = mix(
+        joint.rotation.z,
+        s * (airborne ? 0.55 : 0.97),
+        extension,
+      );
+    }
     if (t.state === "skid") {
       const flat = Math.min(1, Math.max(0, t.timer) * 8);
       a.pivot.scale.y = 1 - flat * 0.53;
@@ -1120,6 +1179,10 @@ let lastBoing = 0;
 function playHit(effect) {
   if (!sound || !audio) return;
   switch (effect) {
+    case "claws":
+      rush(0.105, 0.45, 1800, 8400);
+      tone(1700, 3500, 0.056);
+      break;
     case "gasp":
       rush(0.28, 0.26, 450, 1150);
       break;
@@ -1295,12 +1358,16 @@ function scatter(dt, travel) {
   }
   dirt.instanceMatrix.needsUpdate = true;
 }
+const chaseRate = 1.1;
 let last = performance.now();
 function frame(now) {
   const elapsed = Math.max(0, Math.min(0.1, (now - last) / 1000));
   last = now;
   if (mode === "intro" || mode === "running") {
-    let remaining = elapsed;
+    // Speed up the whole chase so jumps cover the same ground.
+    const dt =
+      mode === "running" && !race.catcher ? elapsed * chaseRate : elapsed;
+    let remaining = dt;
     while (remaining > 0 && mode === "running") {
       const step = Math.min(1 / 90, remaining);
       playStep(step);
@@ -1325,11 +1392,11 @@ function frame(now) {
         gallop(a, phase, i === 1 || i === 3 ? 0.86 : 0, 0, stumble);
       });
     } else {
-      showChase(elapsed);
+      showChase(dt);
       if (!race.catcher) score.textContent = Math.floor(race.distance) + " m";
     }
     const travel = mode === "intro" ? -time * 5.6 : race.distance;
-    scatter(elapsed, travel);
+    scatter(dt, travel);
     descend(travel);
     onGround(bunny.root, travel);
     for (const a of pack) onGround(a.root, travel);

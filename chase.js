@@ -1,5 +1,6 @@
 // Metres in a frame following the rabbit. Positive z is behind it.
 // Only the rabbit can steer freely. Tigers have to brake before turning.
+export const clawLead = 0.16;
 const gravity = 23;
 const edge = 5.55;
 const between = (min, max) => min + Math.random() * (max - min);
@@ -331,7 +332,10 @@ function slide(t, dt) {
 }
 
 function moveTiger(run, t, dt, sound) {
+  const previous = t.timer;
   t.timer -= dt;
+  if (t.state === "reach" && previous > clawLead && t.timer <= clawLead)
+    sound("claws");
   t.grace -= dt;
   switch (t.state) {
     case "tumble":
