@@ -143,7 +143,6 @@ export function newRun() {
     boost: 0,
     smash: 0,
     closeCall: 0,
-    falls: 0,
     catcher: null,
     finishTime: 0,
   };
@@ -182,7 +181,6 @@ function trip(run, t, side, lift, sound) {
   t.spin = between(6, 13);
   t.twist = side * between(4, 9);
   t.grace = 0.19;
-  run.falls++;
   sound("trip");
 }
 

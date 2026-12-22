@@ -1,4 +1,4 @@
-import { newRun, stepRun } from "./chase.js?v=7";
+import { newRun, stepRun } from "./chase.js?v=8";
 import * as T from "./assets/three.js?v=2";
 let race = newRun();
 const el = (s) => document.querySelector(s);
@@ -440,6 +440,27 @@ const pack = race.tigers.map(({ size }) => {
   return a;
 });
 
+// Only the tiger in the finish photo needs the open jaw.
+const jaw = new T.Group();
+part(jaw, ball, cream, 0, -0.17, -0.056, 0.267, 0.242, 0.114);
+part(jaw, ball, 0x401222, 0, -0.156, 0.02, 0.241, 0.214, 0.074);
+part(jaw, ball, 0xf35670, 0, -0.263, 0.081, 0.148, 0.08, 0.027);
+for (const side of [-1, 1]) {
+  part(
+    jaw,
+    cone,
+    0xfffce9,
+    side * 0.15,
+    -0.064,
+    0.091,
+    0.052,
+    0.174,
+    0.049,
+  ).rotation.z = Math.PI;
+}
+bake(jaw);
+jaw.position.set(0, -0.195, 0.493);
+
 function posePack(dt, photo) {
   pack.forEach((a, i) => {
     const t = race.tigers[i];
@@ -470,7 +491,10 @@ function posePack(dt, photo) {
       t.phase;
     if (t === race.catcher && photo > 0) {
       gallop(a, 0, photo, 0, 1 - photo);
-      a.head.rotation.x = 1.18 * photo;
+      a.head.rotation.x = 1.06 * photo;
+      if (jaw.parent !== a.head) a.head.add(jaw);
+      jaw.scale.y = photo;
+      a.tongue.visible = false;
       for (const { joint, s, end } of a.legs) {
         if (end < 0) {
           joint.rotation.x = mix(joint.rotation.x, 1.1, photo);
@@ -925,11 +949,10 @@ function stop(caught) {
   }
   pause.hidden = score.hidden = el("h1").hidden = true;
   el("main").hidden = el("section").hidden = false;
-  el("strong").textContent = caught ? "결국 잡혔다!" : "잠시 쉬는 중";
+  el("strong").textContent = caught ? "결국 잡혀버렸당.." : "잠시 쉬는 중";
   el("section").classList.toggle("photo", caught);
-  el("#falls").textContent = caught
-    ? "호랑이 체면 손상 " + race.falls + "회"
-    : "";
+  el("#capture").hidden = !caught;
+  el("footer p").hidden = caught;
   el("#result").textContent = score.textContent;
   start.textContent = caught ? "다시 달리기" : "계속 달리기";
 }
@@ -948,6 +971,7 @@ addEventListener("blur", () => {
   if (mode === "running") stop(false);
 });
 addEventListener("keydown", (e) => {
+  if (e.target === el("#capture")) return;
   if (e.code === "Space" || e.code === "Enter") {
     e.preventDefault();
     if (!e.repeat && mode !== "running") play();
@@ -956,6 +980,50 @@ addEventListener("keydown", (e) => {
 });
 addEventListener("keyup", (e) => keys.delete(e.code));
 const canvas = el("canvas");
+// WebGL discards its back buffer between frames. Redraw the frozen
+// pose just before copying it, then include only the result text.
+el("#capture").onclick = () => {
+  if (mode !== "over") return;
+  const photo = document.createElement("canvas");
+  photo.width = canvas.width;
+  photo.height = canvas.height;
+  const ctx = photo.getContext("2d");
+  const w = innerWidth,
+    h = innerHeight;
+  ctx.scale(photo.width / w, photo.height / h);
+  ctx.fillStyle = "#c2e4fa";
+  ctx.fillRect(0, 0, w, h);
+  renderer.render(scene, camera);
+  ctx.drawImage(canvas, 0, 0, w, h);
+  const wide = camera.aspect >= 0.8;
+  const fade = wide
+    ? ctx.createLinearGradient(w * 0.47, 0, w, 0)
+    : ctx.createLinearGradient(0, h * 0.36, 0, h * 0.83);
+  fade.addColorStop(0, "transparent");
+  fade.addColorStop(1, "#260f1ae6");
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, w, h);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.shadowColor = "#241123bc";
+  ctx.shadowOffsetY = 3;
+  ctx.shadowBlur = 5;
+  for (const node of [el("strong"), el("#result")]) {
+    const style = getComputedStyle(node);
+    const rect = node.getBoundingClientRect();
+    ctx.font = style.fontWeight + " " + style.fontSize + " " + style.fontFamily;
+    ctx.fillStyle = style.color;
+    ctx.fillText(
+      node.textContent,
+      rect.left + rect.width / 2,
+      rect.top + rect.height / 2 + (wide ? 0 : h * 0.09),
+    );
+  }
+  const link = document.createElement("a");
+  link.download = "RunnyBunny-" + Math.floor(race.distance) + "m.png";
+  link.href = photo.toDataURL("image/png");
+  link.click();
+};
 canvas.onpointerdown = (e) => {
   if (mode !== "running" || drag) return;
   canvas.setPointerCapture(e.pointerId);
@@ -1020,9 +1088,11 @@ const portraitView = { height: 19.7, distance: 11.9, pitch: -1.005 };
 const landscapeView = { height: 17.7, distance: 10.7, pitch: -0.99 };
 
 function resetChase() {
+  jaw.removeFromParent();
   race = newRun();
   for (const mote of dust) mote.age = 1;
   for (const a of pack) {
+    a.tongue.visible = true;
     a.stand = a.reach = a.flop = 0;
     a.pivot.scale.y = 1;
   }

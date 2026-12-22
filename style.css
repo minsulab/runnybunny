@@ -222,23 +222,54 @@ body:after {
   z-index: 0;
 }
 
-#falls {
-  font-size: clamp(16px, 2.35vh, 24px);
-  margin-top: 12px;
-  font-weight: 700;
+#capture {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  width: min(68%, 300px);
+  height: clamp(44px, 6vh, 56px);
+  margin: clamp(8px, 1.5vh, 14px) auto 0;
+  border-radius: 16px;
+  border: 1px solid #ffffff80;
+  background: #261a24ad;
+  font-size: 18px;
+}
+#capture svg {
+  width: 22px;
+  height: 22px;
 }
 section.photo {
-  padding-top: 51vh;
-  background: linear-gradient(transparent 36%, #260f1aac 70%);
+  padding-top: min(59dvh, calc(76dvh - 108px));
+  font-size: min(8.3vw, 4.7dvh, 48px);
+  background: linear-gradient(transparent 36%, #260f1aac 73%);
+}
+.photo #result {
+  font-size: min(19vw, 10dvh);
 }
 @media (min-aspect-ratio: 4/5) {
   section.photo {
-    padding-top: 30vh;
-    padding-left: 65%;
+    padding-top: 30dvh;
+    padding-left: 64%;
     background: linear-gradient(to right, transparent 47%, #260f1ab0);
-    font-size: min(3.6vw, 5vh);
+    font-size: min(2.95vw, 5dvh);
   }
-  section.photo #falls {
-    font-size: min(2.4vw, 2.9vh);
+  .photo #result {
+    font-size: min(9vw, 10dvh);
+  }
+}
+@media (max-height: 540px) and (min-aspect-ratio: 4/5) {
+  .photo + footer {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+  }
+  .photo + footer :is(#start, #capture) {
+    margin: 0;
+    width: 42%;
+    min-width: 0;
+    padding: 0 4px;
+    height: 44px;
+    font-size: 16px;
   }
 }
