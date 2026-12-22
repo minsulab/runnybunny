@@ -1197,24 +1197,55 @@ obstacles.forEach((o) => (o.root.visible = false));
 
 // One seamless four-bar loop at 150 BPM. The audio clock keeps the beat
 // independent of rendering speed, including on slower phones.
-let musicBuffer, musicSource, musicGain;
+let musicBuffer, musicSource, musicGain, bellGain;
+let musicTime = 0;
+let musicRate = 1;
 let musicOffset = 0;
 fetch(new URL("./assets/hop.wav", import.meta.url))
   .then((response) => response.arrayBuffer())
   .then(async (data) => {
     if (!window.AudioContext) return;
     const decoder = new OfflineAudioContext(1, 1, 32000);
-    musicBuffer = await decoder.decodeAudioData(data);
+    const theme = await decoder.decodeAudioData(data);
+    // Two tracks on one source keep every bell strike aligned at any speed.
+    musicBuffer = decoder.createBuffer(2, theme.length, theme.sampleRate);
+    musicBuffer.copyToChannel(theme.getChannelData(0), 0);
+    const bells = musicBuffer.getChannelData(1);
+    const eighth = theme.length / 32;
+    for (const beat of [0, 3, 6, 8, 11, 14, 16, 19, 22, 24, 27, 29, 30]) {
+      const start = Math.round(beat * eighth);
+      const accent = beat % 8 === 0 ? 0.16 : 0.11;
+      for (let i = 0; i < eighth; i++) {
+        const t = i / theme.sampleRate;
+        const ring = Math.sin(tau * 540 * t) + 0.7 * Math.sin(tau * 800 * t);
+        bells[start + i] = accent * Math.min(1, t * 500) * Math.exp(-32 * t) * ring;
+      }
+    }
     syncMusic();
   })
   .catch((error) => console.warn("Music unavailable", error));
+
+function advanceMusic(now) {
+  // Integrate elapsed audio time at the previous speed for pause and mute.
+  musicOffset = (musicOffset + (now - musicTime) * musicRate) % musicBuffer.duration;
+  musicTime = now;
+}
+
+function updateTempo(now = audio?.currentTime) {
+  if (!musicSource) return;
+  advanceMusic(now);
+  musicRate = 1 + Math.min(race.distance / 3000, 0.5);
+  musicSource.playbackRate.value = musicRate;
+  if (race.distance >= 1000 && bellGain.gain.value === 0)
+    bellGain.gain.setTargetAtTime(1, now, 0.01);
+}
 
 function syncMusic() {
   if (!audio || !musicBuffer) return;
   const now = audio.currentTime;
   if (!sound || mode !== "running" || race.catcher) {
     if (!musicSource) return;
-    musicOffset = (now - musicSource.startedAt) % musicBuffer.duration;
+    advanceMusic(now);
     musicGain.gain.cancelScheduledValues(now);
     musicGain.gain.setTargetAtTime(0, now, 0.008);
     musicSource.stop(now + 0.05);
@@ -1228,8 +1259,16 @@ function syncMusic() {
   musicGain = audio.createGain();
   musicGain.gain.setValueAtTime(0, now);
   musicGain.gain.linearRampToValueAtTime(0.21, now + 0.04);
-  musicSource.connect(musicGain).connect(audio.destination);
-  musicSource.startedAt = now - musicOffset;
+  const tracks = audio.createChannelSplitter(2);
+  musicSource.connect(tracks);
+  tracks.connect(musicGain, 0);
+  bellGain = audio.createGain();
+  bellGain.gain.value = race.distance >= 1000 ? 1 : 0;
+  tracks.connect(bellGain, 1);
+  bellGain.connect(musicGain);
+  musicGain.connect(audio.destination);
+  musicTime = now;
+  updateTempo(now);
   musicSource.start(now, musicOffset);
 }
 
@@ -1814,6 +1853,7 @@ function frame(now) {
         gallop(a, phase, i === 1 || i === 3 ? 0.86 : 0, 0, stumble);
       });
     } else {
+      updateTempo();
       showChase(dt);
       if (!race.catcher) score.textContent = Math.floor(race.distance) + " m";
     }
