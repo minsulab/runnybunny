@@ -95,7 +95,13 @@ h1 {
   top: 21%;
   width: 100%;
   transform: translateY(-50%) rotate(-3deg);
-  font: normal min(16vh, 12vw)/0.83 Barlow;
+  font:
+    1000 min(12vh, 8vw)/1.12 system-ui,
+    sans-serif;
+  -webkit-text-stroke: 0.032em currentColor;
+  text-shadow:
+    0 0.065em #583321,
+    0 0.1em 0.19em #321320aa;
   letter-spacing: -0.035em;
   color: #fffcef;
 }
@@ -168,7 +174,7 @@ section {
 }
 @media (max-aspect-ratio: 4/5) {
   h1 {
-    font-size: min(25vw, 11.4vh);
+    font-size: min(16vw, 8.5vh);
     top: 22%;
   }
   h1 span {
@@ -199,8 +205,8 @@ section {
     height: 44px;
   }
   h1 {
-    font-size: 13vh;
-    top: 15%;
+    font-size: min(10vh, 7vw);
+    top: 23%;
   }
   header {
     top: 8px;

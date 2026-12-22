@@ -355,7 +355,10 @@ function sprint(run, t, dt, sound) {
   t.yaw = approach(t.yaw, -t.vx * 0.09, dt * 4.2);
   const catchup = Math.max(0, t.z - 5) * 1.16;
   const loss = Math.min(1.95, Math.abs(dx) * 0.48 + t.vx * t.vx * 0.015);
-  const speed = t.pace + urgency * 2.3 + catchup + sway * 0.81 - loss;
+  // Ramp only the pack's closing speed. At 1.1x the opening pace
+  // averages (12 + 0.30 * 2.46) * 1.1 = 14.0 m/s.
+  const ramp = 0.3 + 0.7 * Math.min(1, run.distance / 200);
+  const speed = ramp * (t.pace + catchup + sway * 0.81) + urgency * 2.3 - loss;
   t.vz = approach(t.vz, Math.max(-8, -speed) + run.speed - run.cruise, dt * 14);
 
   // The front paws come up before takeoff. Momentum fixes the direction
