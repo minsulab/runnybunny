@@ -1,4 +1,4 @@
-import { clawLead, newRun, stepRun } from "./chase.js?v=9";
+import { clawLead, newRun, stepRun } from "./chase.js?v=10";
 import * as T from "./assets/three.js?v=2";
 let race = newRun();
 const el = (s) => document.querySelector(s);
@@ -502,7 +502,10 @@ function posePack(dt, photo) {
     const chasing = t.state === "chase";
     const reaching = t.state === "reach";
     const flailing =
-      t.state === "tumble" || t.state === "skid" || t === race.catcher;
+      t.state === "stuck" ||
+      t.state === "tumble" ||
+      t.state === "skid" ||
+      t === race.catcher;
     const airborne = t.state === "dive";
     const near =
       chasing &&
@@ -521,6 +524,7 @@ function posePack(dt, photo) {
         : !race.catcher || t.z < camera.position.z - 1.15;
     if (!a.root.visible) return;
     placeActor(a, t, t.yaw);
+    if (t.state === "stuck") a.pivot.position.y = 0.29;
     const phase =
       race.time * (flailing ? 18 : reaching ? 21 : 12 + t.pulse * 1.4) +
       t.phase;
@@ -589,12 +593,19 @@ function elevation(d) {
 function gradeAt(d) {
   return Math.atan((elevation(d + 0.1) - elevation(d - 0.1)) * 5);
 }
+// Bend the slope and anything standing on it by the same amount.
+function bend(d) {
+  return (
+    3.6 * Math.sin((tau * d) / period) + 1.45 * Math.sin((3 * tau * d) / period)
+  );
+}
 function terrainY(z, travel) {
   return z * grade + swell(travel - z) - swell(travel);
 }
 function onGround(root, travel) {
   if (!root.visible) return;
   const z = root.position.z;
+  root.position.x += bend(travel - z) - bend(travel);
   root.position.y += terrainY(z, travel);
   root.rotation.x = gradeAt(travel - z);
 }
@@ -646,9 +657,22 @@ function ridge(index) {
                 : 0;
       const px = x + edge * (r > 6 ? 0.36 : 0.32);
       pos.setXYZ(row * xs.length + col, px, base + drop, -d);
-      const rim = r + 0.85 * edge;
+      const moss =
+        Math.sin(0.8 * x + (tau * s * 4) / period) +
+        Math.cos((tau * s * 7) / period - 0.47 * x) +
+        edge * 0.53;
       const color = new T.Color(
-        r > 7 ? 0x544f65 : rim > 6 ? 0x738446 : rim > 4 ? 0x90804f : 0xad7857,
+        r > 7
+          ? 0x414c52
+          : moss > 0.96
+            ? 0x718c37
+            : moss > 0.18
+              ? 0x91a14a
+              : moss > -0.46
+                ? 0x87934e
+                : moss > -1.34
+                  ? 0x887347
+                  : 0x755546,
       );
       color.multiplyScalar(1 + 0.095 * edge + random(-0.085, 0.085));
       colors.push(color.r, color.g, color.b);
@@ -664,9 +688,9 @@ function ridge(index) {
         z = -d,
         y = elevation(start + d) - elevation(start);
       const wall = Math.sin(((start + d) * tau * 2) / period) * side;
-      const h = wall > 0.12 ? random(2, 5) + wall * 6 : random(0.25, 1.3);
+      const h = wall > 0.54 ? random(2, 4) + wall * 4 : random(0.25, 1.3);
       const w = random(1.2, 3);
-      const x = side * (6.95 + w);
+      const x = side * (random(6.75, 9.2) + w);
       const crag = part(
         strip,
         rock,
@@ -694,21 +718,37 @@ function ridge(index) {
         ).rotation.z = side * 0.13;
       } else {
         part(strip, rock, 0x525269, side * 10, y - 14, z, 3, 14, 3);
-        if (i % 2 === 0)
-          pine(strip, side * random(7.6, 8.7), y - 0.5, z, random(3, 6));
+        if (Math.random() < 0.68)
+          pine(strip, side * random(7.1, 9), y - 0.95, z, random(4, 9));
       }
-      if (i % 3 === 0) {
+      if (i % 2 === 0) {
         const foot = side * random(12, 15);
         part(strip, rock, 0x455165, foot, y - 19, z, 4, 13, 4);
         pine(strip, foot, y - 7.8, z, random(6, 12));
       }
-      for (let j = 0; j < 6; j++) {
+      if (Math.random() < 0.33) {
+        const bx = side * random(6.25, 7);
+        pine(strip, bx, y - 0.44, z, random(3.6, 7.4));
+        for (let j = 0; j < 4; j++)
+          part(
+            strip,
+            rock,
+            0x477334,
+            bx + random(-0.55, 0.55),
+            y + 0.14,
+            z + 0.33 * j,
+            0.66,
+            0.51,
+            0.75,
+          );
+      }
+      for (let j = 0; j < 3; j++) {
         const radius = random(0.12, 0.59);
         part(
           strip,
           rock,
           stoneColors[j % 5],
-          side * random(6.32, 7.23),
+          side * random(6.34, 8.7),
           y + 0.02,
           z - j * 0.14,
           radius * 1.21,
@@ -717,7 +757,7 @@ function ridge(index) {
         ).rotation.x = -0.42;
       }
       for (let j = 0; j < 10; j++) {
-        const bx = side * random(5.15, 6.55);
+        const bx = side * random(4.1, 7.15);
         const h = random(0.16, 0.68);
         part(
           face,
@@ -733,6 +773,28 @@ function ridge(index) {
       }
     }
   }
+  // Low ferns, roots and fallen leaves extend through the playable area.
+  for (let i = 0; i < 96; i++) {
+    const d = random(0, span),
+      x = random(-6, 6),
+      y = elevation(start + d) - elevation(start);
+    const h = random(0.08, 0.32);
+    for (let j = -2; j <= 2; j++) {
+      part(
+        face,
+        cone,
+        j % 2 ? 0x526f34 : 0xa0b642,
+        x + j * h * 0.25,
+        y + h * 0.28,
+        -d,
+        0.054,
+        h * 1.42,
+        0.055,
+      ).rotation.z = -0.58 * j;
+    }
+    if (i % 6 === 0)
+      part(face, ball, 0xffbf32, x, y + h, -d, 0.078, 0.056, 0.078);
+  }
   // Fractured, flush slabs break up the loose gravel at the shoulders.
   for (let i = 0; i < 48; i++) {
     const d = random(0, span),
@@ -741,7 +803,7 @@ function ridge(index) {
     const slab = part(
       face,
       rock,
-      i % 3 ? 0x967562 : 0xb49a70,
+      i % 3 ? 0x726753 : 0x89816e,
       x,
       y - 0.029,
       -d,
@@ -759,7 +821,7 @@ function ridge(index) {
     part(
       face,
       rock,
-      [0x986a50, 0xe6b881, 0xab785b, 0x82605a, 0xceb087][i % 5],
+      [0x66732f, 0xb2ad52, 0xb57d35, 0x58612f, 0xc59344][i % 5],
       x,
       y,
       -d,
@@ -772,6 +834,14 @@ function ridge(index) {
   strip.add(floor);
   bake(face);
   face.children[0].castShadow = false;
+  strip.traverse((mesh) => {
+    if (!mesh.isMesh) return;
+    const geo = mesh.geometry,
+      vertices = geo.attributes.position;
+    for (let i = 0; i < vertices.count; i++)
+      vertices.setX(i, vertices.getX(i) + bend(start - vertices.getZ(i)));
+    geo.computeBoundingSphere();
+  });
   return strip;
 }
 const strips = Array.from({ length: count }, (_, i) => ridge(i));
@@ -779,7 +849,7 @@ function descend(travel) {
   strips.forEach((strip, i) => {
     const offset = travel - i * span;
     const z = offset - period * Math.ceil((offset - 40) / period);
-    strip.position.set(0, terrainY(z, travel), z);
+    strip.position.set(-bend(travel), terrainY(z, travel), z);
   });
 }
 // Uneven stone ribs with a broken snow line on the far summits.
@@ -856,8 +926,8 @@ function leaves(travel) {
   flecks.instanceMatrix.needsUpdate = true;
 }
 
-function barrier({ type }) {
-  const carrier = group(scene);
+function barrier(type) {
+  const carrier = new T.Group();
   const root = group(carrier);
   const log = type === "log";
   if (log) {
@@ -909,15 +979,185 @@ function barrier({ type }) {
       dot.rotation.y = angle;
       dot.rotation.x = 0.41;
     }
+  } else if (type === "pine") {
+    part(root, tube, 0x442e22, 0, 0.94, 0, 0.32, 1.98, 0.32);
+    for (let i = 0; i < 3; i++) {
+      const w = 1.04 - i * 0.19;
+      part(
+        root,
+        cone,
+        [0x153e32, 0x206442, 0x478542][i],
+        i * 0.09,
+        1.52 + i * 0.62,
+        0,
+        w,
+        1.6,
+        w,
+      );
+    }
+    for (let i = -1; i <= 1; i++)
+      part(root, rock, 0x576531, i * 0.42, 0.1, 0, 0.36, 0.31, 0.44);
+  } else if (type === "pit") {
+    part(root, ball, 0x20161b, 0, 0.028, 0, 1.22, 0.063, 0.94);
+    part(root, ball, 0x0b1015, 0, 0.057, 0, 0.99, 0.047, 0.71);
+    for (let i = 0; i < 18; i++) {
+      const a = (tau * i) / 18;
+      part(
+        root,
+        rock,
+        i % 3 ? 0x63442c : 0x935e37,
+        1.19 * Math.cos(a),
+        0.06,
+        0.91 * Math.sin(a),
+        0.24,
+        random(0.13, 0.24),
+        0.21,
+      );
+    }
+  } else if (type === "roller") {
+    part(root, tube, 0x633221, 0, 0, 0, 0.5, 2.93, 0.5).rotation.x =
+      Math.PI / 2;
+    for (const sign of [-1, 1]) {
+      part(
+        root,
+        tube,
+        0xffbd71,
+        0,
+        0,
+        1.47 * sign,
+        0.45,
+        0.035,
+        0.45,
+      ).rotation.x = Math.PI / 2;
+      part(
+        root,
+        tube,
+        0xb06835,
+        0,
+        0,
+        1.49 * sign,
+        0.26,
+        0.038,
+        0.26,
+      ).rotation.x = Math.PI / 2;
+    }
+    for (let i = 0; i < 7; i++) {
+      const a = (tau * i) / 7;
+      part(
+        root,
+        tube,
+        i % 2 ? 0x9d562b : 0x48291e,
+        0.46 * Math.cos(a),
+        0.46 * Math.sin(a),
+        0,
+        0.066,
+        2.83,
+        0.066,
+      ).rotation.x = Math.PI / 2;
+    }
+  } else if (type === "tree") {
+    part(root, tube, 0x533022, 0, 2.35, 0, 0.32, 4.7, 0.32);
+    for (let i = 0; i < 4; i++) {
+      part(
+        root,
+        cone,
+        i % 2 ? 0x316348 : 0x195444,
+        0,
+        3.52 + i * 0.41,
+        0,
+        1.03 - i * 0.19,
+        1.34,
+        1.03 - i * 0.19,
+      );
+    }
+    for (const sign of [-1, 1])
+      part(
+        root,
+        tube,
+        0x66371b,
+        0,
+        2.12,
+        0.42 * sign,
+        0.11,
+        1.1,
+        0.11,
+      ).rotation.x = 0.98 * sign;
+  } else if (type === "boar") {
+    part(root, ball, 0x54342b, 0, 0.79, 0, 0.82, 0.57, 0.5);
+    part(root, ball, 0x312331, -0.14, 1.15, 0, 0.57, 0.33, 0.19);
+    part(root, ball, 0x764530, 0.61, 0.75, 0, 0.51, 0.49, 0.45);
+    part(root, ball, 0xd38364, 1.03, 0.63, 0, 0.18, 0.205, 0.28);
+    for (const sign of [-1, 1]) {
+      part(
+        root,
+        cone,
+        0x372028,
+        0.45,
+        1.21,
+        0.28 * sign,
+        0.17,
+        0.44,
+        0.14,
+      ).rotation.x = 0.53 * sign;
+      part(root, ball, cream, 0.87, 0.89, 0.331 * sign, 0.11, 0.112, 0.087);
+      part(root, ball, ink, 0.924, 0.893, 0.369 * sign, 0.065, 0.072, 0.06);
+      part(root, ball, ink, 1.19, 0.66, 0.105 * sign, 0.023, 0.052, 0.05);
+      part(
+        root,
+        cone,
+        cream,
+        0.998,
+        0.6,
+        0.336 * sign,
+        0.105,
+        0.57,
+        0.088,
+      ).rotation.z = -0.51;
+      for (const end of [-1, 1]) {
+        const leg = group(root, 0.47 * end, 0.53, 0.27 * sign);
+        part(leg, tube, 0x452621, 0, -0.21, 0, 0.108, 0.42, 0.109);
+        part(leg, ball, ink, 0, -0.44, 0, 0.148, 0.11, 0.12);
+        bake(leg);
+      }
+    }
+  } else if (type === "fall") {
+    part(root, rock, 0x474355, 0, 0, 0, 1.07, 1.07, 0.96);
+    part(root, rock, 0x827379, 0.38, 0.44, 0, 0.66, 0.59, 0.77);
   } else {
     part(root, rock, 0x625555, 0, 0.39, 0, 1, 0.97, 0.81);
     part(root, rock, 0x998078, 0.54, 0.2, 0.39, 0.6, 0.54, 0.48);
   }
   bake(root);
-  shadow(carrier, log ? 1.72 : 1.12, 0.83);
-  return { root: carrier, model: root };
+  if (type !== "pit")
+    shadow(
+      carrier,
+      log ? 1.72 : type === "roller" ? 0.57 : 1.12,
+      type === "roller" ? 1.5 : 0.83,
+    );
+  return carrier;
 }
-const obstacles = race.objects.map(barrier);
+// Reuse each slot's meshes when its obstacle changes on the next pass.
+const templates = new Map();
+const obstacles = race.objects.map(() => ({
+  root: group(scene),
+  models: new Map(),
+}));
+function selectModel(prop, type) {
+  if (prop.type === type) return;
+  if (prop.current) prop.current.visible = false;
+  if (!prop.models.has(type)) {
+    if (!templates.has(type)) templates.set(type, barrier(type));
+    const instance = templates.get(type).clone();
+    if (type === "fall")
+      instance.children[1].material = instance.children[1].material.clone();
+    prop.models.set(type, instance);
+    prop.root.add(instance);
+  }
+  prop.type = type;
+  prop.current = prop.models.get(type);
+  prop.current.visible = true;
+  prop.model = prop.current.children[0];
+}
 let stridePhase = 0;
 const start = el("#start"),
   score = el("#score"),
@@ -966,8 +1206,7 @@ bunny.root.rotation.y = 0.43;
 camera.rotation.order = "YXZ";
 camera.rotation.x = -0.42;
 pack.forEach((a, i) => {
-  a.root.position.set(race.tigers[i].lane * 1.17, 0, -2.45 - i * 0.96);
-  a.root.rotation.y = -a.root.position.x * 0.18;
+  a.root.rotation.y = -race.tigers[i].lane * 1.17 * 0.18;
 });
 obstacles.forEach((o) => (o.root.visible = false));
 
@@ -1164,11 +1403,41 @@ function resetChase() {
 function updateProps() {
   race.objects.forEach((o, i) => {
     const prop = obstacles[i];
+    selectModel(prop, o.type);
     // Sink props that would get between the lens and the finish photo.
     const inFront = o.z > -0.75 && o.z < 5 && Math.abs(o.x - race.rabbit.x) < 5;
     const sink = inFront ? Math.min(1, race.finishTime * 2.6) : 0;
-    prop.root.position.set(o.x, -sink * 1.8, o.z);
-    if (o.type === "cap") {
+    prop.root.position.set(o.x, -sink * 4, o.z);
+    const model = prop.model;
+    if (o.type === "pine") {
+      model.rotation.z = 0.11 + o.squash * 0.86 * Math.sin(o.squash * 27);
+    } else if (o.type === "tree") {
+      prop.root.position.x = o.side * 5.9;
+      model.rotation.z = o.angle;
+      model.position.y = 0.27;
+      prop.current.children[1].position.x = o.x - prop.root.position.x;
+      prop.current.children[1].scale.x = o.landed ? 2.44 : 0.65;
+    } else if (o.type === "roller") {
+      model.position.y = 0.52;
+      model.rotation.z = o.angle;
+    } else if (o.type === "boar") {
+      model.rotation.y = o.side === 1 ? Math.PI : 0;
+      model.position.y = 0.06 * Math.sin(time * 29);
+      model.children.forEach((leg, i) => {
+        if (leg.isGroup)
+          leg.rotation.z =
+            0.78 * Math.sin(time * 17 + (i === 0 || i === 3 ? 0 : Math.PI));
+      });
+    } else if (o.type === "fall") {
+      model.position.x = o.side * o.lift * 0.88;
+      model.position.y = 0.94 + o.lift;
+      model.rotation.z = 0.38 * o.lift;
+      prop.current.children[1].scale.set(1.12, 1.12, 1);
+      prop.current.children[1].material.opacity = Math.max(
+        0.17,
+        0.58 - o.lift * 0.03,
+      );
+    } else if (o.type === "cap") {
       const spring = Math.sin(o.squash * 26) * o.squash;
       prop.model.scale.set(1 - spring * 0.6, 1 + spring, 1 - spring * 0.6);
     }
@@ -1179,6 +1448,17 @@ let lastBoing = 0;
 function playHit(effect) {
   if (!sound || !audio) return;
   switch (effect) {
+    case "snort":
+      rush(0.33, 0.53, 530, 120);
+      tone(143, 69, 0.19);
+      break;
+    case "crack":
+      rush(0.12, 0.65, 2900, 350);
+      drum(0.24);
+      break;
+    case "rumble":
+      rush(0.57, 0.74, 360, 86);
+      break;
     case "claws":
       rush(0.105, 0.45, 1800, 8400);
       tone(1700, 3500, 0.056);
@@ -1293,6 +1573,8 @@ function showChase(dt) {
     ? photo * (race.side * 0.61 - Math.PI)
     : -0.65 * turn;
   placeActor(bunny, b, yaw);
+  if (b.pitTime > 0 && !race.catcher)
+    bunny.pivot.position.y -= 0.58 * Math.sin((Math.PI * b.pitTime) / 0.16);
   const phase = (stridePhase + photo * (0.91 - stridePhase)) % 1;
   bound(bunny, phase, turn, height);
   if (height > 0) {
@@ -1381,7 +1663,7 @@ function frame(now) {
       bunny.root.position.y = 0;
       bound(bunny, stridePhase, 0);
       pack.forEach((a, i) => {
-        a.root.position.y = 0;
+        a.root.position.set(race.tigers[i].lane * 1.17, 0, -2.45 - i * 0.96);
         const phase = time * (9 + race.tigers[i].pulse) + i * 2.5;
         const trip = (time + 1.76 * i) % 5;
         const flight = i % 2 === 0 && trip > 3.94 ? (trip - 3.94) / 1.06 : 0;

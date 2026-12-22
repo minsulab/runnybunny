@@ -117,26 +117,129 @@ const props = {
   log: { width: 1.58, height: 0.74 },
   stone: { width: 0.94, height: 1.14 },
   cap: { width: 1.04, height: 0.82 },
+  pine: { width: 0.59, height: 2.6 },
+  pit: { width: 1.13, height: 0.16, depth: 0.83 },
+  roller: { width: 0.5, height: 0.95, depth: 1.44 },
+  boar: { width: 1.16, height: 1.21 },
+  tree: { width: 2.34, height: 0.82 },
+  fall: { width: 0.95, height: 1.68, depth: 0.87 },
 };
 function obstacle(type, x, z) {
-  return { type, ...props[type], x, z, squash: 0, hit: false };
+  const side = type === "fall" && x ? Math.sign(x) : sign();
+  return {
+    type,
+    depth: 0.54,
+    ...props[type],
+    x,
+    z,
+    side,
+    target: x,
+    squash: 0,
+    hit: false,
+    angle: 0,
+    lift: 0,
+    landed: false,
+    alerted: false,
+  };
+}
+
+// The next obstacle may already be visible before a distance milestone.
+// Select it using its position on the mountain, not the current score.
+const sections = [
+  ["stone", "log", "cap"],
+  ["pit", "log", "stone", "cap", "pit", "pine"],
+  ["roller", "stone", "pit", "cap", "roller", "pine"],
+  ["boar", "pit", "log", "roller", "pine", "cap"],
+  ["tree", "roller", "cap", "boar", "pine", "pit"],
+];
+function nextObstacle(run, last) {
+  const distance = run.distance - last.z;
+  let gap = between(9, 13);
+  const boundary = (Math.floor((distance + 1e-6) / 100) + 1) * 100;
+  if (distance + gap > boundary - 8) gap = boundary - distance;
+  const at = distance + gap;
+  const stage = Math.floor((at + 1e-6) / 100);
+  if (stage !== run.section) {
+    run.section = stage;
+    run.slot = 0;
+  }
+  const slot = run.slot++;
+  let type;
+  if (stage >= 10 && slot < 3) {
+    type = "fall";
+    if (slot > 0) gap = 6;
+  } else if (stage < sections.length) {
+    const sequence = sections[stage];
+    type = sequence[slot % sequence.length];
+  } else {
+    const options = sections[4]
+      .concat("log", "stone")
+      .filter((t) => t !== last.type);
+    type = options[Math.floor(Math.random() * options.length)];
+  }
+  const x =
+    type === "fall"
+      ? (slot - 1) * 3.55
+      : type === "boar"
+        ? between(-2.6, 2.6)
+        : between(-4.6, 4.6);
+  return obstacle(type, x, last.z - gap);
+}
+
+function animateObstacle(o, sound) {
+  const progress = Math.min(1, Math.max(0, 1 + o.z / 18));
+  if (o.type === "roller" || o.type === "boar") {
+    const speed = o.type === "boar" ? 0.57 : 0.34;
+    o.x = limit(o.target - o.side * o.z * speed, 11);
+    if (o.type === "boar" && Math.abs(o.x) < 7.8 && !o.alerted) {
+      sound("snort");
+      o.alerted = true;
+    }
+    o.angle = -o.x / 0.5;
+  } else if (o.type === "tree") {
+    if (progress > 0 && !o.alerted) {
+      sound("crack");
+      o.alerted = true;
+    }
+    const swing = Math.min(1, progress * 1.6);
+    o.angle = (o.side * swing * swing * Math.PI) / 2;
+    o.x = o.side * (5.9 - Math.sin(Math.abs(o.angle)) * 2.34);
+    if (swing === 1 && !o.landed) {
+      o.landed = true;
+      sound("thud");
+    }
+  } else if (o.type === "fall") {
+    if (progress > 0 && !o.alerted) {
+      sound("rumble");
+      o.alerted = true;
+    }
+    o.lift = 14 * Math.max(0, 1 - (progress * 1.25) ** 2);
+    if (!o.lift && !o.landed) {
+      o.landed = true;
+      sound("bump");
+    }
+  }
 }
 
 export function newRun() {
   const objects = [
     obstacle("log", -2.48, -12),
     obstacle("cap", 0.58, -23),
-    obstacle("stone", -3.5, -32),
+    obstacle("pine", -3.5, -32),
     obstacle("log", 2.12, -43),
-    obstacle("stone", -2.6, -53),
+    obstacle("pine", -2.6, -53),
     obstacle("cap", 2.86, -61),
     obstacle("log", between(-4, 4), -73),
     obstacle("stone", between(-4, 4), -81),
+    obstacle("pine", 3.88, -34),
+    obstacle("stone", 3.92, -56),
   ];
   return {
-    rabbit: body(0, 0),
+    rabbit: { ...body(0, 0), pitTime: 0 },
     tigers: pack.map(tiger),
     objects,
+    section: 0,
+    slot: 0,
     distance: 0,
     time: 0,
     speed: 12,
@@ -187,10 +290,22 @@ function trip(run, t, side, lift, sound) {
 
 function bounceRabbit(run, o, sound) {
   const b = run.rabbit;
+  if (o.type === "pit") {
+    run.slow = 0.83;
+    run.boost = 0;
+    b.pitTime = 0.16;
+    b.vy = b.y = 0;
+    sound("bump");
+    return;
+  }
   const spring = o.type === "cap";
   const direction = Math.sign(b.x - o.x) || sign();
   b.vy = spring ? 14.1 : o.type === "log" ? 8.3 : 9.8;
   b.vx += direction * (spring ? 1.5 : 5);
+  if (o.type === "boar" || o.type === "roller") {
+    b.vx = -o.side * 11;
+    b.vy = o.type === "boar" ? 11 : 9;
+  }
   b.spin = spring ? 9.2 : between(-6, 4);
   b.twist = direction * (spring ? 4.9 : between(5, 9));
   run.slow = spring ? 0 : 0.62;
@@ -201,22 +316,23 @@ function bounceRabbit(run, o, sound) {
 
 function touches(o, b, radius) {
   return (
+    ((o.type !== "tree" && o.type !== "fall") || o.landed) &&
     b.y < o.height &&
-    Math.abs(b.z - o.z) < 0.54 + radius &&
+    Math.abs(b.z - o.z) < o.depth + radius &&
     Math.abs(b.x - o.x) < o.width + radius
   );
 }
 
 function moveProps(run, travel, dt, sound) {
+  // Advance every slot before looking up the farthest obstacle.
+  for (const o of run.objects) o.z += travel;
   for (const o of run.objects) {
-    o.z += travel;
     o.squash = Math.max(0, o.squash - dt);
     if (o.z > 15) {
       const last = run.objects.reduce((a, b) => (a.z < b.z ? a : b));
-      o.z = last.z - between(7.5, 13.8);
-      o.x = between(-4.85, 4.85);
-      o.hit = false;
+      Object.assign(o, nextObstacle(run, last));
     }
+    animateObstacle(o, sound);
     if (!o.hit && touches(o, run.rabbit, 0.17)) {
       o.hit = true;
       o.squash = 0.4;
@@ -337,6 +453,13 @@ function moveTiger(run, t, dt, sound) {
   if (t.state === "reach" && previous > clawLead && t.timer <= clawLead)
     sound("claws");
   t.grace -= dt;
+  if (t.state === "stuck") {
+    t.z += run.speed * dt;
+    t.pitch = 1.55;
+    t.roll = 0.3 * Math.sin(run.time * 24);
+    if (t.timer <= 0) trip(run, t, t.side, 5, sound);
+    return;
+  }
   switch (t.state) {
     case "tumble":
       tumble(t, dt, sound);
@@ -362,6 +485,19 @@ function moveTiger(run, t, dt, sound) {
   if (t.state === "tumble" || t.state === "skid") return;
   for (const o of run.objects) {
     if (!touches(o, t, 0.35 * t.size)) continue;
+    if (o.type === "pit") {
+      t.state = "stuck";
+      t.timer = 0.43;
+      t.vx = t.vy = t.vz = t.y = 0;
+      t.z = o.z;
+      sound("thud");
+      break;
+    }
+    if (o.type === "boar" || o.type === "roller") {
+      trip(run, t, -o.side, o.type === "boar" ? 12 : 9, sound);
+      t.vx = -o.side * 8;
+      break;
+    }
     const spring = o.type === "cap";
     // Logs throw runners to the flanks, away from the rabbit's line.
     const side =
@@ -376,6 +512,7 @@ function moveTiger(run, t, dt, sound) {
 // Separate jostling runners. A lunging or tumbling body can bowl over
 // another runner, which can in turn knock out the next one in the pack.
 function collide(run, a, b, sound) {
+  if (a.state === "stuck" || b.state === "stuck") return;
   const dx = b.x - a.x,
     dz = b.z - a.z;
   const spacing = 0.56 * (a.size + b.size);
@@ -465,7 +602,15 @@ export function stepRun(run, move, dt, sound) {
   run.speed = run.cruise + run.boost * 4 - run.slow * 6;
   const travel = run.speed * dt;
   run.distance += travel;
-  if (b.y > 0 || b.vy > 0) {
+  if (b.pitTime > 0) {
+    b.pitTime = Math.max(0, b.pitTime - dt);
+    if (!b.pitTime) {
+      b.vy = 6;
+      b.spin = 10;
+      b.twist = 0;
+      sound("thud");
+    }
+  } else if (b.y > 0 || b.vy > 0) {
     if (fly(b, dt)) sound("thud");
   } else straighten(b, dt);
   b.vx = approach(b.vx, move * 9.7, (b.y > 0.1 ? 25 : 65) * dt);
