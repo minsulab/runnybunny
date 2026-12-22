@@ -1,6 +1,6 @@
 @font-face {
-  font-family: Lilita;
-  src: url(assets/title.woff2);
+  font-family: Barlow;
+  src: url(assets/title.woff2?v=2);
 }
 * {
   box-sizing: border-box;
@@ -13,7 +13,14 @@ body {
   overflow: hidden;
   touch-action: none;
   color: white;
-  background: linear-gradient(#47bcff, #b5efff 32%, #d6f9ff 55%, #96d448 56%);
+  background:
+    radial-gradient(
+      circle at 59% 25%,
+      #fffbd5 0 3%,
+      #ffdc8c 3.5%,
+      transparent 28%
+    ),
+    linear-gradient(#6096ad, #ffd79a 36%, #fb8148 50%, #71462b 59%);
   font:
     900 16px system-ui,
     sans-serif;
@@ -28,6 +35,13 @@ main {
 main {
   pointer-events: none;
   text-align: center;
+  z-index: 1;
+  background: linear-gradient(
+    #190d224a,
+    transparent 46%,
+    transparent 62%,
+    #170c1ace
+  );
 }
 header {
   position: fixed;
@@ -35,7 +49,7 @@ header {
   display: flex;
   gap: 10px;
   align-items: center;
-  z-index: 1;
+  z-index: 2;
 }
 button {
   cursor: pointer;
@@ -45,9 +59,8 @@ button {
 }
 header button,
 #record {
-  border: 2px solid #ffffff96;
-  background: #154658bc;
-  box-shadow: 0 3px #174e6059;
+  background: #1b101882;
+  border: 1px solid #fff5;
   border-radius: 32px;
   height: 46px;
   min-width: 46px;
@@ -57,7 +70,7 @@ header button,
 }
 #record {
   margin-right: auto;
-  font: 23px Lilita;
+  font: 23px Barlow;
   padding: 0 16px;
   gap: 9px;
 }
@@ -69,30 +82,25 @@ svg {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  font: clamp(28px, 5vh, 55px) Lilita;
-  text-shadow: 0 4px #134556;
+  font: clamp(28px, 5vh, 55px) Barlow;
 }
 h1,
 #score,
 #result {
-  paint-order: stroke fill;
-  -webkit-text-stroke: 0.13em #173d47;
+  text-shadow: 0 0.05em 0.16em #32132088;
 }
 h1 {
   margin: 0;
   position: absolute;
   top: 21%;
   width: 100%;
-  transform: translateY(-50%) rotate(-4deg);
-  font: normal min(15vh, 12vw)/0.86 Lilita;
+  transform: translateY(-50%) rotate(-3deg);
+  font: normal min(16vh, 12vw)/0.83 Barlow;
   letter-spacing: -0.035em;
   color: #fffcef;
-  text-shadow:
-    0 0.065em #173d47,
-    0 0.1em #164e614d;
 }
 h1 span + span {
-  color: #ffda38;
+  color: #ffbf43;
 }
 footer {
   position: absolute;
@@ -100,20 +108,15 @@ footer {
   width: 100%;
 }
 #start {
-  border: 4px solid #67351d;
-  border-radius: 50px;
-  background: linear-gradient(#ffdb40, #ffaa0a);
-  color: #562e19;
-  box-shadow:
-    inset 0 4px #fff4a0,
-    inset 0 -5px #f98309,
-    0 5px #67351d,
-    0 10px 15px #27370855;
   padding: 0 36px;
-  height: clamp(54px, 8vh, 78px);
-  font-size: clamp(20px, 3vh, 30px);
-  letter-spacing: -0.035em;
-  min-width: min(65%, 280px);
+  border: 1px solid #ffcf71;
+  background: #ffba3a;
+  box-shadow: 0 5px 22px #270c0766;
+  color: #2b1712;
+  border-radius: 16px;
+  font-size: 20px;
+  min-width: min(68%, 300px);
+  height: clamp(54px, 7vh, 66px);
 }
 #start:before {
   content: "";
@@ -127,22 +130,21 @@ button:active {
 }
 p {
   margin: 20px auto 0;
-  text-shadow:
-    0 2px 4px #143812,
-    0 0 9px #143812;
+  font-weight: 600;
+  text-shadow: 0 2px 8px #190916;
   font-size: clamp(13px, 2vh, 18px);
 }
 section {
   position: absolute;
   inset: 0;
-  background: #10363085;
+  background: #210d2088;
   padding-top: 30vh;
   font-size: clamp(26px, 5vh, 52px);
   text-shadow: 0 3px #173d47;
 }
 #result {
-  color: #ffda38;
-  font: 10vh Lilita;
+  color: #ffbf43;
+  font: 10vh Barlow;
 }
 #stick,
 #stick i {
@@ -166,8 +168,8 @@ section {
 }
 @media (max-aspect-ratio: 4/5) {
   h1 {
-    font-size: min(21vw, 10vh);
-    top: 23%;
+    font-size: min(25vw, 11.4vh);
+    top: 22%;
   }
   h1 span {
     display: block;
@@ -197,7 +199,7 @@ section {
     height: 44px;
   }
   h1 {
-    font-size: 12vh;
+    font-size: 13vh;
     top: 15%;
   }
   header {
@@ -206,4 +208,47 @@ section {
 }
 [hidden] {
   display: none !important;
+}
+body:after,
+#danger {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 45%,
+    #2411234f 105%
+  );
+}
+body:after {
+  z-index: 0;
+}
+
+#danger {
+  opacity: 0;
+  background: radial-gradient(ellipse, transparent 44%, #ed2200b8 103%);
+}
+#warning {
+  position: fixed;
+  top: max(17%, 70px);
+  width: 100%;
+  pointer-events: none;
+  text-align: center;
+  font-size: clamp(17px, 2.5vh, 26px);
+  text-shadow: 0 1px 6px #461300;
+  color: white;
+  z-index: 1;
+}
+#warning:before {
+  content: "";
+  position: absolute;
+  inset: -8px 0;
+  background: linear-gradient(
+    90deg,
+    transparent 10%,
+    #ce3410e3 45% 55%,
+    transparent 90%
+  );
+  z-index: -1;
 }
