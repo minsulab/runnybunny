@@ -1,4 +1,4 @@
-import { clawLead, newRun, stepRun } from "./chase.js?v=12";
+import { clawLead, newRun, stepRun } from "./chase.js?v=13";
 import * as T from "./assets/three.js?v=2";
 let race = newRun();
 const el = (s) => document.querySelector(s);
@@ -1394,7 +1394,9 @@ function updateProps() {
     const sink = inFront ? Math.min(1, race.finishTime * 2.6) : 0;
     prop.root.position.set(o.x, -sink * 4, o.z);
     const model = prop.model;
-    if (o.type === "pine") {
+    if (o.type === "pit") {
+      model.scale.x = o.width / 1.13;
+    } else if (o.type === "pine") {
       model.rotation.z = 0.11 + o.squash * 0.86 * Math.sin(o.squash * 27);
     } else if (o.type === "tree") {
       prop.root.position.x = o.side * 5.9;

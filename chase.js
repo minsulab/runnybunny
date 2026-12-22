@@ -118,7 +118,7 @@ const props = {
   stone: { width: 0.94, height: 1.14 },
   cap: { width: 1.04, height: 0.82 },
   pine: { width: 0.59, height: 2.6 },
-  pit: { width: 1.13, height: 0.16, depth: 0.83 },
+  pit: { width: 1.58, height: 0.16, depth: 0.83 },
   roller: { width: 0.5, height: 0.95, depth: 1.44 },
   boar: { width: 1.16, height: 1.21 },
   tree: { width: 2.34, height: 0.82 },
@@ -153,6 +153,12 @@ const sections = [
   ["tree", "roller", "cap", "boar", "pine", "pit"],
 ];
 function nextObstacle(run, last) {
+  // Fill the opposite side of the same row without advancing the section.
+  if (run.companion) {
+    const type = run.companion;
+    run.companion = null;
+    return obstacle(type, last.x < 0 ? 4.1 : -4.1, last.z);
+  }
   const distance = run.distance - last.z;
   let gap = between(9, 13);
   const boundary = (Math.floor((distance + 1e-6) / 100) + 1) * 100;
@@ -183,6 +189,14 @@ function nextObstacle(run, last) {
       : type === "boar"
         ? between(-2.6, 2.6)
         : between(-4.6, 4.6);
+  if (stage > 0 && ["log", "stone", "pine", "cap", "pit"].includes(type)) {
+    if (++run.staticRows % 3 === 0) {
+      const choices = ["stone", "pine", "log", "cap"].filter(
+        (other) => other !== type && (other !== "log" || Math.abs(x) > 1.5),
+      );
+      run.companion = choices[Math.floor(Math.random() * choices.length)];
+    }
+  }
   return obstacle(type, x, last.z - gap);
 }
 
@@ -231,6 +245,8 @@ export function newRun() {
     obstacle("cap", 2.86, -61),
     obstacle("log", between(-4, 4), -73),
     obstacle("stone", between(-4, 4), -81),
+    obstacle("stone", -3.88, -43),
+    obstacle("pine", -3.9, -61),
     obstacle("pine", 3.88, -34),
     obstacle("stone", 3.92, -56),
   ];
@@ -239,6 +255,8 @@ export function newRun() {
     tigers: pack.map(tiger),
     objects,
     section: 0,
+    staticRows: 0,
+    companion: null,
     slot: 0,
     distance: 0,
     time: 0,
