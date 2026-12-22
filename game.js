@@ -1003,6 +1003,9 @@ function drum(volume) {
   osc.start();
   osc.stop(t + 0.19);
 }
+const portraitView = { height: 11.8, distance: 14.6, pitch: -0.66 };
+const landscapeView = { height: 10.4, distance: 13.1, pitch: -0.64 };
+
 function resetChase() {
   race = newRun();
   for (const mote of dust) mote.age = 1;
@@ -1011,8 +1014,9 @@ function resetChase() {
     a.coat.opacity = 1;
     a.pivot.scale.y = 1;
   }
-  camera.position.set(0, 6.46, 12.15);
-  camera.rotation.set(-0.427, 0, 0);
+  const view = camera.aspect < 0.8 ? portraitView : landscapeView;
+  camera.position.set(0, view.height, view.distance);
+  camera.rotation.set(view.pitch, 0, 0);
   for (const prop of obstacles) prop.root.visible = true;
   updateProps();
 }
@@ -1094,8 +1098,7 @@ function follow(dt) {
     camera.lookAt(b.x, b.y + (portrait ? 0.85 : 1.08), 0);
     camera.fov = mix(camera.fov, 43, focus);
   } else {
-    const h = portrait ? 6.46 : 5.61;
-    const z = portrait ? 12.16 : 10.82;
+    const view = portrait ? portraitView : landscapeView;
     const shake = race.smash;
     camera.position.x = mix(
       camera.position.x,
@@ -1104,15 +1107,17 @@ function follow(dt) {
     );
     camera.position.y = mix(
       camera.position.y,
-      h + b.y * 0.55 + shake * 0.44 * Math.sin(time * 78),
+      view.height + b.y * 0.55 + shake * 0.44 * Math.sin(time * 78),
       focus,
     );
-    camera.position.z = mix(camera.position.z, z + race.boost * 0.47, focus);
+    camera.position.z = mix(
+      camera.position.z,
+      view.distance + race.boost * 0.47,
+      focus,
+    );
     camera.rotation.x = mix(
       camera.rotation.x,
-      (portrait ? -0.427 : -0.39) +
-        b.y * 0.034 +
-        shake * 0.056 * Math.cos(time * 67),
+      view.pitch + b.y * 0.034 + shake * 0.056 * Math.cos(time * 67),
       focus,
     );
     camera.rotation.y = mix(camera.rotation.y, -b.x * 0.014, focus);
@@ -1234,7 +1239,7 @@ function frame(now) {
     scatter(elapsed);
     const travel = mode === "intro" ? -time * 5.6 : race.distance;
     strips.forEach(
-      (g, i) => (g.position.z = (((travel % 24) + 24) % 24) + 8 - i * 24),
+      (g, i) => (g.position.z = (((travel % 24) + 24) % 24) + 13 - i * 24),
     );
     leaves(travel);
     renderer.render(scene, camera);
