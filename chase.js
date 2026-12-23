@@ -3,9 +3,9 @@
 export const chaseRate = 1.1;
 // Warning and attack intervals in real seconds.
 const phases = [
-  { until: 300, max: 1, interval: 1.5, warning: 0.5 },
-  { until: 600, max: 2, interval: 1, warning: 0.4 },
-  { until: 1000, max: 2, interval: 0.7, warning: 0.3 },
+  { until: 300, max: 1, interval: 1.8, warning: 0.55 },
+  { until: 600, max: 2, interval: 1.2, warning: 0.45 },
+  { until: 1000, max: 2, interval: 0.85, warning: 0.35 },
   { until: Infinity, max: 3, interval: 0.4, warning: 0 },
 ];
 const gravity = 23;
@@ -318,7 +318,7 @@ function trip(run, t, side, lift, sound) {
 
 function applySlow(run, duration, factor) {
   if (run.time < run.protectedUntil) return;
-  run.protectedUntil = run.time + 0.6 * chaseRate;
+  run.protectedUntil = run.time + 0.8 * chaseRate;
   run.slow = duration;
   run.slowFactor = factor;
 }
@@ -326,7 +326,7 @@ function applySlow(run, duration, factor) {
 function bounceRabbit(run, o) {
   const b = run.rabbit;
   if (o.type === "pit") {
-    applySlow(run, 0.83, 0.8);
+    applySlow(run, 0.83, 0.68);
     run.boost = 0;
     b.pitTime = 0.16;
     b.vy = b.y = 0;
@@ -343,7 +343,7 @@ function bounceRabbit(run, o) {
   b.spin = spring ? 9.2 : between(-6, 4);
   b.twist = direction * (spring ? 4.9 : between(5, 9));
   if (spring) run.slow = 0;
-  else applySlow(run, 0.62, 0.7);
+  else applySlow(run, 0.62, 0.595);
   run.boost = spring ? 0.85 : 0;
   run.smash = 0.22;
 }
@@ -392,7 +392,7 @@ function sprint(run, t, dt, sound) {
   const loss = Math.min(1.95, Math.abs(dx) * 0.48 + t.vx * t.vx * 0.015);
   // Ramp only the pack's closing speed. At 1.1x the opening pace
   // averages (12 + 0.30 * 2.46) * 1.1 = 14.0 m/s.
-  const ramp = 0.3 + 0.7 * Math.min(1, run.distance / 200);
+  const ramp = 0.3 + 0.7 * Math.min(1, run.distance / 300);
   const speed = ramp * (t.pace + catchup + sway * 0.81) + urgency * 2.3 - loss;
   t.vz = approach(t.vz, Math.max(-8, -speed) + run.speed - run.cruise, dt * 14);
 
@@ -413,7 +413,7 @@ function sprint(run, t, dt, sound) {
     if (active.length >= phase.max) return;
     run.nextAttack = run.time + phase.interval * chaseRate;
     t.state = "reach";
-    t.clawLead = phase.warning ? 0.29 : 0.16;
+    t.clawLead = phase.warning ? 0.35 : 0.16;
     t.timer = phase.warning
       ? (phase.warning + 0.15 * ((t.windup - 0.21) / 0.16)) * chaseRate
       : t.windup + between(-0.03, 0.04);
