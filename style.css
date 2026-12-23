@@ -293,3 +293,16 @@ section.photo {
     font-size: 16px;
   }
 }
+
+#version {
+  position: absolute;
+  right: calc(env(safe-area-inset-right) + 12px);
+  bottom: calc(env(safe-area-inset-bottom) + 6px);
+  font: 600 12px/1.2 system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  color: #ffffffcf;
+  text-shadow: 0 1px 4px #21101c;
+}
+h1[hidden] ~ #version {
+  display: none;
+}

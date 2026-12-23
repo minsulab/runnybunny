@@ -1,4 +1,4 @@
-import { chaseRate, newRun, stepRun } from "./chase.js?v=22";
+import { chaseRate, newRun, stepRun } from "./chase.js?v=1.0.0";
 import * as T from "./assets/three.js?v=2";
 let race = newRun();
 const el = (s) => document.querySelector(s);
